@@ -1,4 +1,5 @@
 import { firebaseConfig } from "./firebase-config.js";
+import { showStats } from "./stats.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,7 @@ async function start() {
       });
       showStatus("");
       $("home").hidden = false;
+      await showStats();
     } catch (error) {
       showStatus(
         error.code === "permission-denied"

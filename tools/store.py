@@ -1,0 +1,78 @@
+"""Cache of fetched matches, so no match is requested twice.
+
+Only what the stats need is kept: no player names or PUUIDs.
+"""
+import gzip
+import json
+import re
+
+RANKED_QUEUE = 1100
+KEEP_PATCHES = 2
+MAX_MATCHES = 20000
+
+
+def patch_of(game_version):
+    found = re.search(r"(\d+)\.(\d+)", game_version or "")
+    return f"{found[1]}.{found[2]}" if found else None
+
+
+def patch_key(patch):
+    return tuple(int(part) for part in patch.split("."))
+
+
+def compact(match, rank):
+    """Reduce a Riot match to a record. Non-ranked games keep only their ID."""
+    info = match["info"]
+    record = {"id": match["metadata"]["match_id"], "time": info.get("game_datetime", 0)}
+    patch = patch_of(info.get("game_version"))
+    if info.get("queue_id") != RANKED_QUEUE or not patch:
+        return record
+    record.update(
+        patch=patch,
+        set=info.get("tft_set_number"),
+        rank=rank,
+        boards=[
+            {
+                "placement": p["placement"],
+                "level": p.get("level", 0),
+                "gold": p.get("gold_left", 0),
+                "units": [
+                    {"id": u["character_id"], "stars": u.get("tier", 1), "items": u.get("itemNames", [])}
+                    for u in p.get("units", [])
+                ],
+                "traits": [
+                    {"id": t["name"], "tier": t["tier_current"], "count": t.get("num_units", 0)}
+                    for t in p.get("traits", [])
+                    if t.get("tier_current", 0) > 0
+                ],
+            }
+            for p in info["participants"]
+        ],
+    )
+    return record
+
+
+def load(path):
+    if not path.exists():
+        return {}
+    with gzip.open(path, "rt", encoding="utf-8") as file:
+        return {record["id"]: record for record in map(json.loads, file)}
+
+
+def prune(records):
+    """Keep the newest patches' ranked games, plus recent skipped IDs."""
+    patches = sorted({r["patch"] for r in records.values() if "patch" in r}, key=patch_key)
+    keep = set(patches[-KEEP_PATCHES:])
+    ordered = sorted(records.values(), key=lambda r: r["time"], reverse=True)
+    ranked = [r for r in ordered if r.get("patch") in keep][:MAX_MATCHES]
+    skipped = [r for r in ordered if "patch" not in r][:MAX_MATCHES]
+    return {r["id"]: r for r in ranked + skipped}
+
+
+def save(path, records):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    with gzip.open(temporary, "wt", encoding="utf-8") as file:
+        for record in records.values():
+            file.write(json.dumps(record, separators=(",", ":")) + "\n")
+    temporary.replace(path)

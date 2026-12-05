@@ -20,7 +20,13 @@
     <p id="status" class="card" role="status">Loading…</p>
     <section id="home" hidden>
       <h1>Best comps</h1>
-      <p class="card muted">No stats yet. The collector arrives in phase 2.</p>
+      <p id="stats-warning" class="card warning" role="alert" hidden></p>
+      <div class="filters">
+        <label>Patch <select id="patch"></select></label>
+        <label>Rank <select id="rank"></select></label>
+      </div>
+      <p id="stats-meta" class="muted"></p>
+      <ol id="comps" class="comps"></ol>
     </section>
   </main>
   <footer class="muted">

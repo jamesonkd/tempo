@@ -40,6 +40,26 @@ The Firebase service credential is not needed until the phase 2 collector.
 - [ ] Sign-in works for both accounts, and a third account is refused
 - [ ] The **Test match fetch** workflow passes
 
+## Phase 2: the collector
+
+The **Collect stats** workflow records our LP, fetches recent matches from high-rank players for
+up to 40 minutes, and publishes comp and tier stats to the `data` branch, which is then deployed
+with the site. Game names and costs come from Community Dragon. A failed run keeps the last good
+stats and the site shows a warning.
+
+1. Actions > **Collect stats** > Run workflow. A development key works for manual runs.
+2. LP recording (optional until set): in Firebase, Project settings > Service accounts >
+   **Generate new private key**. Paste the whole file into the secret
+   `FIREBASE_SERVICE_ACCOUNT`, then delete the downloaded file. Never commit it.
+3. Optional secret `FRIEND_RIOT_ID` (`Name#TAG`), with your friend's OK.
+4. Scheduled runs (every 6 hours): once the personal key is in `RIOT_API_KEY`, add the repository
+   **variable** `COLLECT_ENABLED` with value `true`. GitHub pauses schedules in public
+   repositories after 60 days without activity.
+
+Optional variable `RIOT_PLATFORM` (default `na1`, `euw1`, `kr` or `sg2`, from the region).
+
+Phase 2 is done when stats refresh on schedule and show patch and time.
+
 ## Tests
 
     python -m unittest discover -s tests -v

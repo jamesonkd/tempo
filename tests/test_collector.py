@@ -1,0 +1,199 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import aggregate  # noqa: E402
+import collect  # noqa: E402
+import gamedata  # noqa: E402
+import lp  # noqa: E402
+import store  # noqa: E402
+from fetch_test_match import RiotError  # noqa: E402
+from riot import RateLimiter, Riot  # noqa: E402
+
+COMP_A = ["TFT9_A", "TFT9_B", "TFT9_C", "TFT9_D", "TFT9_E"]
+COMP_B = ["TFT9_V", "TFT9_W", "TFT9_X", "TFT9_Y", "TFT9_Z"]
+
+
+def participant(placement):
+    names = COMP_A if placement <= 4 else COMP_B
+    return {
+        "placement": placement,
+        "level": 8,
+        "gold_left": 1,
+        "puuid": "secret-puuid",
+        "units": [
+            {"character_id": n, "tier": 2, "itemNames": ["Sword", "Bow"] if n == names[0] else []}
+            for n in names
+        ],
+        "traits": [{"name": f"Trait_{names[0]}", "tier_current": 2, "num_units": 4}],
+    }
+
+
+def match(match_id, queue=1100, version="Version 16.3.1.2", time=1):
+    return {
+        "metadata": {"match_id": match_id},
+        "info": {
+            "queue_id": queue,
+            "game_version": version,
+            "game_datetime": time,
+            "tft_set_number": 9,
+            "participants": [participant(p) for p in range(1, 9)],
+        },
+    }
+
+
+class FakeRiot:
+    def __init__(self, ids, fail=None):
+        self.ids, self.fail, self.fetched = ids, fail, []
+
+    def ladder(self, tier):
+        return [f"p-{tier}"]
+
+    def match_ids(self, puuid, start_time):
+        return self.ids
+
+    def match(self, match_id):
+        if self.fail:
+            raise self.fail
+        self.fetched.append(match_id)
+        return match(match_id)
+
+
+class StoreTests(unittest.TestCase):
+    def test_compact_drops_identities_and_unranked(self):
+        self.assertNotIn("secret-puuid", json.dumps(store.compact(match("M"), "master")))
+        self.assertNotIn("boards", store.compact(match("N", queue=1090), "master"))
+
+    def test_prune_keeps_two_newest_patches_numerically(self):
+        records = {
+            v: store.compact(match(v, version=f"Version {v}.1.1"), "master")
+            for v in ("16.2", "16.9", "16.10")
+        }
+        self.assertEqual(set(store.prune(records)), {"16.9", "16.10"})
+
+    def test_round_trip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "m.jsonl.gz"
+            records = {"M": store.compact(match("M"), "master")}
+            store.save(path, records)
+            self.assertEqual(store.load(path), records)
+
+
+class AggregateTests(unittest.TestCase):
+    def test_groups_two_comps_with_correct_numbers(self):
+        records = [store.compact(match(f"M{i}"), "master") for i in range(10)]
+        summary = aggregate.summarize(records)
+        self.assertEqual([c["average"] for c in summary["comps"]], [2.5, 6.5])
+        best = summary["comps"][0]
+        self.assertEqual((best["boards"], best["top4"], best["win"]), (40, 1.0, 0.25))
+        self.assertEqual(best["carry"], "TFT9_A")
+        self.assertTrue(summary["early"])
+        self.assertEqual(summary["items"][0]["boards"], 80)
+        self.assertNotIn("augments", summary)
+
+    def test_small_groups_are_left_out(self):
+        self.assertEqual(aggregate.summarize([store.compact(match("M"), "master")])["comps"], [])
+
+
+class RunTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.cache = Path(folder.name) / "m.jsonl.gz"
+        self.output = Path(folder.name) / "public"
+
+    def run_with(self, riot):
+        def no_gamedata():
+            raise OSError("offline")
+
+        return collect.run({}, 1, riot, self.cache, self.output, no_gamedata)
+
+    def read(self, name):
+        return json.loads((self.output / name).read_text(encoding="utf-8"))
+
+    def test_publishes_and_never_refetches(self):
+        riot = FakeRiot(["M1", "M2"])
+        self.assertEqual(self.run_with(riot), 0)
+        self.assertEqual(riot.fetched, ["M1", "M2"])
+        self.assertEqual(self.read("index.json")["slices"][0]["patch"], "16.3")
+        self.assertTrue(self.read("status.json")["ok"])
+        again = FakeRiot(["M1", "M2"])
+        self.run_with(again)
+        self.assertEqual(again.fetched, [])
+
+    def test_failure_keeps_last_good_stats(self):
+        self.run_with(FakeRiot(["M1"]))
+        before = self.read("index.json")
+        self.assertEqual(self.run_with(FakeRiot(["M2"], RiotError("expired", 403))), 1)
+        self.assertEqual(self.read("index.json"), before)
+        self.assertFalse(self.read("status.json")["ok"])
+
+
+class RiotTests(unittest.TestCase):
+    def test_limiter_respects_both_windows(self):
+        now, sent = [0.0], []
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        limiter = RateLimiter(clock=lambda: now[0], sleep=sleep)
+        for _ in range(250):
+            limiter.wait()
+            sent.append(now[0])
+        for count, window in ((20, 1), (100, 120)):
+            for first, later in zip(sent, sent[count:]):
+                self.assertGreaterEqual(later - first, window)
+
+    def test_server_errors_retry_but_missing_does_not(self):
+        calls = []
+
+        def get(url):
+            calls.append(url)
+            raise RiotError("x", 503 if "grandmaster" in url else 404)
+
+        riot = Riot("k", "americas", get=get, sleep=lambda s: None)
+        for tier, expected in (("grandmaster", 3), ("master", 1)):
+            calls.clear()
+            with self.assertRaises(RiotError):
+                riot.ladder(tier)
+            self.assertEqual(len(calls), expected)
+            self.assertIn("https://na1.", calls[0])
+
+
+class OtherTests(unittest.TestCase):
+    def test_lp_id_changes_only_with_standing(self):
+        written = {}
+
+        class Accounts:
+            def puuid(self, riot_id):
+                return riot_id
+
+            def ranked_entry(self, puuid):
+                return {"tier": "GOLD", "rank": "II", "leaguePoints": points, "wins": 1, "losses": 2}
+
+        for points in (10, 10, 30):
+            lp.record(Accounts(), ["a#b"], written.__setitem__)
+        self.assertEqual(len(written), 2)
+
+    def test_gamedata_picks_standard_mode(self):
+        raw = {
+            "setData": [
+                {"number": 9, "mutator": "TFTSet9_PVE", "champions": []},
+                {"number": 9, "mutator": "TFTSet9", "champions": [
+                    {"apiName": "TFT9_A", "name": "Ahri", "cost": 4, "squareIcon": "ASSETS/A.tex"}]},
+            ],
+            "items": [{"apiName": "TFT_Item_X", "name": "X", "composition": ["a", "b"]},
+                      {"apiName": "TFT9_Augment_Y", "name": "Y"}],
+        }
+        data = gamedata.trim(raw, 9)
+        self.assertTrue(data["champions"]["TFT9_A"]["icon"].endswith("assets/a.png"))
+        self.assertEqual(list(data["items"]), ["TFT_Item_X"])
+        with self.assertRaises(ValueError):
+            gamedata.trim(raw, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

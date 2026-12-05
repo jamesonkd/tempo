@@ -45,3 +45,17 @@ button {
 }
 button.quiet { background: transparent; color: var(--text); border-color: var(--line); }
 footer { max-width: 960px; margin: 0 auto; padding: 16px; font-size: 0.75rem; }
+.warning { border-color: #d9a441; color: #f3cf8a; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; }
+select {
+  min-height: 44px;
+  padding: 0 8px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.comps { display: grid; gap: 12px; padding: 0; list-style: none; }
+.comps h2 { margin: 0; font-size: 1.1rem; }
+.comps p { margin: 4px 0 0; }

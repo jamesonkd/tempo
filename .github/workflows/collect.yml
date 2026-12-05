@@ -1,0 +1,62 @@
+name: Collect stats
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: collect
+jobs:
+  collect:
+    # Scheduled runs stay off until a non-expiring key is in place (repository variable).
+    if: github.event_name == 'workflow_dispatch' || vars.COLLECT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests
+      - run: pip install -r requirements.txt
+      - name: Restore match cache
+        uses: actions/cache/restore@v5
+        with:
+          path: data/matches.jsonl.gz
+          key: matches-${{ github.run_id }}
+          restore-keys: matches-
+      - name: Restore published stats
+        run: |
+          mkdir -p data/public
+          if git fetch -q --depth=1 origin data; then git archive FETCH_HEAD | tar -x -C data/public; fi
+      - name: Collect
+        run: python tools/collect.py --minutes 40
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          RIOT_REGION: ${{ secrets.RIOT_REGION }}
+          RIOT_PLATFORM: ${{ vars.RIOT_PLATFORM }}
+          RIOT_ID: ${{ secrets.RIOT_ID }}
+          FRIEND_RIOT_ID: ${{ secrets.FRIEND_RIOT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Save match cache
+        if: ${{ !cancelled() && hashFiles('data/matches.jsonl.gz') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: data/matches.jsonl.gz
+          key: matches-${{ github.run_id }}
+      - name: Publish to the data branch and redeploy
+        if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd data/public
+          git init -q
+          git checkout -q -b data
+          git add .
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "Update stats"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" data
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

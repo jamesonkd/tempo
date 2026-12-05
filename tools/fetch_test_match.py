@@ -16,7 +16,9 @@ PLAYER_FIELDS = ("placement", "level", "gold_left", "units", "traits")
 
 
 class RiotError(Exception):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def http_get(url, api_key, opener=urllib.request.urlopen, sleep=time.sleep):
@@ -38,7 +40,7 @@ def http_get(url, api_key, opener=urllib.request.urlopen, sleep=time.sleep):
                 404: "not found; check RIOT_ID and RIOT_REGION",
                 429: "still rate limited",
             }.get(error.code, "request failed")
-            raise RiotError(f"HTTP {error.code}: {hint}") from None
+            raise RiotError(f"HTTP {error.code}: {hint}", error.code) from None
         except urllib.error.URLError as error:
             raise RiotError(f"network error: {error.reason}") from None
 

@@ -18,8 +18,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v5
+      - name: Add the latest stats
+        run: |
+          if git fetch -q --depth=1 origin data; then
+            mkdir -p site/data
+            git archive FETCH_HEAD | tar -x -C site/data
+          fi
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deploy
