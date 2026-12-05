@@ -82,7 +82,11 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
                     break
                 if match_id not in records:
                     match = riot.match(match_id)
-                    records[match_id] = store.compact(match, tier)
+                    try:
+                        records[match_id] = store.compact(match, tier)
+                    except KeyError as error:
+                        raise RiotError(f"unexpected match format, no {error}. "
+                                        f"{store.field_names(match['info'])}") from None
                     if rejected is not None and "boards" not in records[match_id]:
                         rejected.append(store.describe(match["info"]))
                     added += 1

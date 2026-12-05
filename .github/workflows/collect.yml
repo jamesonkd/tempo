@@ -29,8 +29,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: data/matches.jsonl.gz
-          key: matches-v2-${{ github.run_id }}
-          restore-keys: matches-v2-
+          key: matches-v3-${{ github.run_id }}
+          restore-keys: matches-v3-
       - name: Restore published stats
         run: |
           mkdir -p data/public
@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: data/matches.jsonl.gz
-          key: matches-v2-${{ github.run_id }}
+          key: matches-v3-${{ github.run_id }}
       - name: Publish to the data branch and redeploy
         if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
         env:

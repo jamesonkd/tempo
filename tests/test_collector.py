@@ -1,3 +1,4 @@
+import datetime
 import json
 import sys
 import tempfile
@@ -84,6 +85,27 @@ class StoreTests(unittest.TestCase):
             records = {"M": store.compact(match("M"), "master")}
             store.save(path, records)
             self.assertEqual(store.load(path), records)
+
+
+class UnrealVersionTests(unittest.TestCase):
+    def unreal(self, day):
+        game = match("u", version="TFT Unreal Version ?.?.?.?")
+        when = datetime.datetime.fromisoformat(day + "+00:00")
+        game["info"].update(tft_set_number=19, game_datetime=int(when.timestamp() * 1000))
+        return game
+
+    def test_patch_comes_from_the_date_played(self):
+        for day, patch in (("2026-12-05T12:00", "19.1"), ("2026-12-15T10:00", "19.1"),
+                           ("2026-12-16T12:00", "19.2")):
+            self.assertEqual(store.compact(self.unreal(day), "master")["patch"], patch, day)
+
+    def test_engine_number_is_not_a_patch(self):
+        self.assertIsNone(store.patch_of("TFT Unreal Version 5.4.1"))
+
+    def test_field_names_hold_no_values(self):
+        text = store.field_names({"participants": [{"puuid": "secret", "units": [{"x": "y"}]}]})
+        self.assertIn("puuid", text)
+        self.assertNotIn("secret", text)
 
 
 class RejectionTests(unittest.TestCase):

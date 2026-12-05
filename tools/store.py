@@ -2,6 +2,7 @@
 
 Only what the stats need is kept: no player names or PUUIDs.
 """
+import datetime
 import gzip
 import json
 import re
@@ -9,11 +10,38 @@ import re
 RANKED_QUEUE = 1100
 KEEP_PATCHES = 2
 MAX_MATCHES = 20000
+# Set 19 matches carry no readable version, so their patch comes from the date
+# played. Add each new patch from Riot's TFT patch schedule:
+# https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics
+PATCH_DATES = {"19.1": "2026-12-01", "19.2": "2026-12-15"}
+RELEASE_HOUR_UTC = 18  # roughly when a patch day's maintenance is over
 
 
 def patch_of(game_version):
+    # "TFT Unreal Version ..." would give an engine number, not a patch.
+    if "Unreal" in (game_version or ""):
+        return None
     found = re.search(r"(\d+)\.(\d+)", game_version or "")
     return f"{found[1]}.{found[2]}" if found else None
+
+
+def scheduled_patch(set_number, milliseconds):
+    """The patch of this set that was live when the game was played."""
+    patches = sorted((p for p in PATCH_DATES if patch_key(p)[0] == set_number), key=patch_key)
+    if not patches or not milliseconds:
+        return None
+    live = patches[0]
+    for patch in patches:
+        day = datetime.datetime.fromisoformat(PATCH_DATES[patch])
+        released = day.replace(hour=RELEASE_HOUR_UTC, tzinfo=datetime.timezone.utc)
+        if milliseconds >= released.timestamp() * 1000:
+            live = patch
+    return live
+
+
+def match_patch(info):
+    return patch_of(info.get("game_version")) or scheduled_patch(
+        info.get("tft_set_number"), info.get("game_datetime"))
 
 
 def patch_key(patch):
@@ -30,14 +58,14 @@ def describe(info):
     version = str(info.get("game_version", ""))[:60]
     return (f"queue_id={info.get('queue_id')} queueId={info.get('queueId')} "
             f"type={info.get('tft_game_type')} set={info.get('tft_set_number')} "
-            f"patch={patch_of(version)} version={version!r}")
+            f"patch={match_patch(info)} version={version!r}")
 
 
 def compact(match, rank):
     """Reduce a Riot match to a record. Non-ranked games keep only their ID."""
     info = match["info"]
     record = {"id": match["metadata"]["match_id"], "time": info.get("game_datetime", 0)}
-    patch = patch_of(info.get("game_version"))
+    patch = match_patch(info)
     if queue_of(info) != RANKED_QUEUE or not patch:
         return record
     record.update(
@@ -63,6 +91,15 @@ def compact(match, rank):
         ],
     )
     return record
+
+
+def field_names(info):
+    """Names of the fields in a match, never their values."""
+    participant = (info.get("participants") or [{}])[0]
+    parts = {"participant": participant}
+    for name in ("units", "traits"):
+        parts[name[:-1]] = (participant.get(name) or [{}])[0]
+    return "; ".join(f"{label} fields: {','.join(sorted(value))}" for label, value in parts.items())
 
 
 def load(path):
