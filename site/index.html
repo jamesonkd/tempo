@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1426">
+  <title>Tempo</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#/">Tempo</a>
+    <div class="account">
+      <span id="who"></span>
+      <button id="sign-in" type="button" hidden>Sign in with Google</button>
+      <button id="sign-out" type="button" class="quiet" hidden>Sign out</button>
+    </div>
+  </header>
+  <main>
+    <p id="status" class="card" role="status">Loading…</p>
+    <section id="home" hidden>
+      <h1>Best comps</h1>
+      <p class="card muted">No stats yet. The collector arrives in phase 2.</p>
+    </section>
+  </main>
+  <footer class="muted">
+    Tempo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
+    anyone officially involved in producing or managing Riot Games properties. Riot Games and all
+    associated properties are trademarks or registered trademarks of Riot Games, Inc.
+  </footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

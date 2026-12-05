@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // The two accounts are listed as documents at allowlist/<email>, created by hand in the
+    // Firebase console. That keeps email addresses out of the repository.
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email));
+    }
+
+    // Everything not matched below, including allowlist itself, is denied to clients.
+
+    match /members/{uid} {
+      allow read: if allowed();
+      allow write: if allowed() && request.auth.uid == uid;
+    }
+
+    // Both can read plans (sharing); only the owner can change one.
+    match /plans/{planId} {
+      allow read: if allowed();
+      allow create: if allowed() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if allowed() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if allowed() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Written only by the collector's service account, which bypasses these rules.
+    match /matches/{matchId} {
+      allow read: if allowed();
+    }
+    match /lpHistory/{entryId} {
+      allow read: if allowed();
+    }
+  }
+}

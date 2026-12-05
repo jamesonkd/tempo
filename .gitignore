@@ -1,0 +1,7 @@
+.env
+*.local
+data/
+__pycache__/
+*serviceAccount*.json
+*service-account*.json
+.claude/
