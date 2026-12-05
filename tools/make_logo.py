@@ -62,13 +62,16 @@ def points(path, steps=16):
     return out
 
 
-def svg(view, pieces, background=""):
+def svg(view, pieces, background="", letter_color=None):
+    """letter_color replaces the violet-to-blue gradient on the T."""
     letters = "".join(f'<path d="{d(p)}"/>' for p in pieces)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}">{background}'
-            '<linearGradient id="t" gradientUnits="userSpaceOnUse" x1="354" y1="0" x2="670" y2="0">'
-            '<stop offset="0" stop-color="#8035f0"/><stop offset="1" stop-color="#2f6af0"/>'
-            f'</linearGradient><path fill="{RING}" fill-rule="evenodd" d="{d(OUTER)}{d(INNER)}"/>'
-            f'<g fill="url(#t)">{letters}</g></svg>\n')
+    gradient = "" if letter_color else (
+        '<linearGradient id="t" gradientUnits="userSpaceOnUse" x1="354" y1="0" x2="670" y2="0">'
+        '<stop offset="0" stop-color="#8035f0"/><stop offset="1" stop-color="#2f6af0"/>'
+        '</linearGradient>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}">{background}{gradient}'
+            f'<path fill="{RING}" fill-rule="evenodd" d="{d(OUTER)}{d(INNER)}"/>'
+            f'<g fill="{letter_color or "url(#t)"}">{letters}</g></svg>\n')
 
 
 def raster(size, crop, pieces, radius=0, oversample=4):
@@ -99,15 +102,15 @@ def raster(size, crop, pieces, radius=0, oversample=4):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    # Header and sidebar: a glass center. A light smoke keeps the T readable over the violet
-    # glow, then a sheen from the top left matches the page's panes.
-    glass = (f'<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
-             '<stop offset="0" stop-color="#fff" stop-opacity=".30"/>'
-             '<stop offset=".48" stop-color="#fff" stop-opacity=".04"/>'
-             '<stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>'
-             f'<path d="{d(OUTER)}" fill="{BACK}" fill-opacity=".28"/>'
+    # Header and sidebar: a faint frosted white glass center with a white T, so it stands out
+    # on the violet glow. Brightest at the top left, like the sheen on the page's panes.
+    glass = ('<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+             '<stop offset="0" stop-color="#fff" stop-opacity=".42"/>'
+             '<stop offset=".5" stop-color="#fff" stop-opacity=".24"/>'
+             '<stop offset="1" stop-color="#fff" stop-opacity=".32"/></linearGradient>'
              f'<path d="{d(OUTER)}" fill="url(#g)"/>')
-    (OUT / "logo.svg").write_text(svg("225 190 574 644", T_SMALL, glass), encoding="utf-8")
+    (OUT / "logo.svg").write_text(
+        svg("225 190 574 644", T_SMALL, glass, letter_color="#fff"), encoding="utf-8")
     # Browser tab: a dark tile so the pale ring shows on light tab bars too.
     tile = f'<rect x="196" y="196" width="632" height="632" rx="130" fill="{BACK}"/>'
     (OUT / "favicon.svg").write_text(svg("196 196 632 632", T_SMALL, tile), encoding="utf-8")
