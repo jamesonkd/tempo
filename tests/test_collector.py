@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import aggregate  # noqa: E402
@@ -104,6 +105,10 @@ class RunTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.cache = Path(folder.name) / "m.jsonl.gz"
         self.output = Path(folder.name) / "public"
+        # Sample messages would show up as real warnings on the GitHub run.
+        quiet = mock.patch.object(collect, "log")
+        quiet.start()
+        self.addCleanup(quiet.stop)
 
     def run_with(self, riot):
         def no_gamedata():
@@ -161,6 +166,20 @@ class RiotTests(unittest.TestCase):
                 riot.ladder(tier)
             self.assertEqual(len(calls), expected)
             self.assertIn("https://na1.", calls[0])
+
+
+class LadderTests(unittest.TestCase):
+    def test_empty_ladder_error_explains_without_values(self):
+        def get(url):
+            return {"entries": [{"summonerId": "private"}] if "master" in url else []}
+
+        riot = Riot("k", "americas", get=get)
+        with self.assertRaises(RiotError) as caught:
+            collect.crawl(riot, {}, 0)
+        message = str(caught.exception)
+        self.assertIn("na1 challenger: 0 entries", message)
+        self.assertIn("summonerId", message)
+        self.assertNotIn("private", message)
 
 
 class OtherTests(unittest.TestCase):

@@ -41,7 +41,8 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
     for tier in TIERS:
         players += [(puuid, tier) for puuid in riot.ladder(tier)]
     if not players:
-        raise RiotError("the ladders returned no players; check RIOT_PLATFORM")
+        notes = "; ".join(getattr(riot, "ladder_notes", []))
+        raise RiotError(f"the ladders returned no players ({notes})")
     shuffle(players)
     added = failures = 0
     for puuid, tier in players:

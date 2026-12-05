@@ -42,6 +42,7 @@ class Riot:
         self._get = get or (lambda url: http_get(url, api_key))
         self.limiter = limiter or RateLimiter()
         self.sleep = sleep
+        self.ladder_notes = []
 
     def _call(self, host, path):
         for attempt in range(3):
@@ -56,7 +57,14 @@ class Riot:
     def ladder(self, tier):
         """PUUIDs on the challenger, grandmaster or master ladder."""
         data = self._call(self.platform, f"/tft/league/v1/{tier}?queue=RANKED_TFT")
-        return [entry["puuid"] for entry in data.get("entries", []) if entry.get("puuid")]
+        entries = data.get("entries", [])
+        players = [entry["puuid"] for entry in entries if entry.get("puuid")]
+        # Counts and field names only, never values: this can end up in public logs.
+        note = f"{self.platform} {tier}: {len(entries)} entries, {len(players)} with puuid"
+        if entries and not players:
+            note += f", fields {sorted(entries[0])}"
+        self.ladder_notes.append(note)
+        return players
 
     def match_ids(self, puuid, start_time, count=20):
         return self._call(
