@@ -33,14 +33,20 @@
     <p id="status" class="card" role="status">Loading…</p>
     <div id="site" hidden>
       <p id="stats-warning" class="card warning" role="alert" hidden></p>
-      <div class="toolbar">
-        <p id="stats-meta"></p>
-        <div id="filters" class="filters">
-          <label>Patch <select id="patch"></select></label>
-          <label>Rank <select id="rank"></select></label>
-        </div>
-      </div>
+      <p id="old-patch" class="card old-patch" hidden>
+        <span></span> <button type="button" class="quiet">Back to the newest</button>
+      </p>
       <section id="view"></section>
+      <div class="data-bar muted">
+        <p id="stats-meta"></p>
+        <details id="older">
+          <summary>Older data</summary>
+          <div id="filters" class="filters">
+            <label>Patch <select id="patch"></select></label>
+            <label>Rank <select id="rank"></select></label>
+          </div>
+        </details>
+      </div>
     </div>
   </main>
   <footer class="muted">

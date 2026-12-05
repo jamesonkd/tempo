@@ -42,7 +42,7 @@ body {
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--glow), var(--bg); }
 a { color: var(--accent); }
 h1, h2, h3, p { margin: 0; }
-.glass, .card, .toolbar, .tier-row { background: var(--pane); border: 1px solid var(--line); box-shadow: var(--edge-light); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+.glass, .card, .tier-row { background: var(--pane); border: 1px solid var(--line); box-shadow: var(--edge-light); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
 
 header, main, footer { width: min(100% - 32px, 1040px); margin-left: auto; margin-right: auto; }
 header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: max(14px, env(safe-area-inset-top)); padding: 8px 10px 8px 22px; border-radius: 999px; }
@@ -64,10 +64,12 @@ footer { padding-top: 16px; padding-bottom: 24px; font-size: 11px; color: var(--
 .card { border-radius: 18px; padding: 14px; }
 .muted { color: var(--muted); }
 .warning { margin-bottom: 12px; border-color: #e3a550; color: #f3cf8a; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; padding: 14px 18px; border-radius: 18px; }
-.toolbar:has(#stats-meta[hidden]):has(#filters[hidden]) { display: none; }
-#stats-meta { font-weight: 600; }
-.filters { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; }
+.old-patch { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.old-patch[hidden] { display: none; }
+.data-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.data-bar summary { cursor: pointer; }
+@media (min-width: 701px) { .data-bar details { text-align: right; } .data-bar .filters { justify-content: flex-end; } }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 13px; }
 
 #view { display: flex; flex-direction: column; gap: 14px; }
 #view h1, #view h2 { padding-left: 10px; border-left: 3px solid var(--accent); font-size: 22px; line-height: 1.25; letter-spacing: -.02em; }

@@ -1,4 +1,5 @@
-// Routing between pages, and the patch and rank filters they share.
+// Routing between pages, and the patch and rank filters they share. The filters sit at the foot
+// of the page; a notice at the top appears only while an older patch is showing.
 import { clearCache, load, previousPatch, when } from "./data.js";
 import { compList, compPage, guidePage, tierPage } from "./views.js";
 
@@ -47,11 +48,16 @@ async function render() {
       link.classList.toggle("active", target === (page === "comp" ? "" : page));
     }
 
-    // The set guide needs only game data.
-    $("filters").hidden = page === "guide" || !index;
-    meta.hidden = page === "guide";
-    if (page === "guide") return view.replaceChildren(...guidePage({ game }));
+    // The set guide needs only game data, so it has nothing to filter.
+    $("older").hidden = page === "guide" || !index;
+    if (page === "guide") {
+      $("old-patch").hidden = true;
+      meta.textContent = index
+        ? `Patch ${index.slices[0].patch} · Updated ${when(index.updated)}` : "";
+      return view.replaceChildren(...guidePage({ game }));
+    }
     if (!index) {
+      $("old-patch").hidden = true;
       meta.textContent = "No stats yet. Run the Collect stats workflow.";
       return view.replaceChildren();
     }
@@ -70,8 +76,12 @@ async function render() {
     if (stale()) return;
 
     meta.textContent =
-      `Patch ${stats.patch} · Updated ${when(stats.updated)} · ${stats.matches} matches` +
-      (stats.early ? " · Early data" : "");
+      `Patch ${stats.patch} · ${stats.matches} matches` +
+      (rank === "all" ? "" : ` from ${rankLabel(rank)}`) +
+      ` · Updated ${when(stats.updated)}` + (stats.early ? " · Early data" : "");
+    const notice = $("old-patch");
+    notice.hidden = stats.patch === patches[0];
+    notice.querySelector("span").textContent = `You're looking at older patch ${stats.patch}.`;
     const context = { stats, before, game };
     view.replaceChildren(...(
       page === "comp" ? compPage({ ...context, id: argument })
@@ -80,7 +90,6 @@ async function render() {
   } catch (error) {
     console.error(error);
     if (!stale()) {
-      meta.hidden = false;
       meta.textContent = "Couldn't load stats. Try reloading.";
       view.replaceChildren();
     }
@@ -93,6 +102,10 @@ window.addEventListener("hashchange", () => {
 });
 $("patch").onchange = render;
 $("rank").onchange = render;
+$("old-patch").querySelector("button").onclick = () => {
+  $("patch").selectedIndex = 0;  // newest first
+  render();
+};
 
 export async function startSite() {
   active = true;
