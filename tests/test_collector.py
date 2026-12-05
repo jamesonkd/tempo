@@ -108,6 +108,42 @@ class UnrealVersionTests(unittest.TestCase):
         self.assertNotIn("secret", text)
 
 
+class DataDragonTests(unittest.TestCase):
+    files = {
+        "champion": {"DA_Ann19": {"name": "Ann", "cost": 2,
+                                  "image": {"full": "a_Splash.png", "icon": "a.png"}}},
+        "trait": {"DA_Band19": {"name": "Band", "image": {"full": "b.png"}}},
+        "item": {"DA_Gauntlet": {"name": "Gauntlet", "image": {"full": "g.png"}}},
+    }
+    community = {"setData": [], "items": [
+        {"apiName": "DA_Gauntlet", "name": "Old name", "composition": ["DA_Rod"]},
+        {"apiName": "DA_Rod", "name": "Rod", "icon": "ASSETS/Rod.tex"},
+    ]}
+
+    def build(self, set_number=19, community=None):
+        return gamedata.build(set_number, community or (lambda: self.community),
+                              lambda: ("16.23.1", self.files))
+
+    def test_used_when_community_dragon_lacks_the_set(self):
+        data = self.build()
+        champion = data["champions"]["DA_Ann19"]
+        self.assertEqual((champion["name"], champion["cost"]), ("Ann", 2))
+        self.assertTrue(champion["icon"].endswith("/16.23.1/img/tft-champion/a.png"))
+        self.assertTrue(champion["splash"].endswith("a_Splash.png"))
+        self.assertEqual(data["items"]["DA_Gauntlet"]["name"], "Gauntlet")
+        self.assertEqual(data["items"]["DA_Gauntlet"]["recipe"], ["DA_Rod"])
+        self.assertEqual(data["items"]["DA_Rod"]["name"], "Rod")
+
+    def test_works_when_community_dragon_is_down(self):
+        def down():
+            raise OSError("offline")
+        self.assertEqual(self.build(community=down)["traits"]["DA_Band19"]["name"], "Band")
+
+    def test_refuses_another_sets_data(self):
+        with self.assertRaises(ValueError):
+            self.build(set_number=20)
+
+
 class RejectionTests(unittest.TestCase):
     def test_either_queue_spelling_counts(self):
         game = match("M")
@@ -156,7 +192,7 @@ class RunTests(unittest.TestCase):
         self.addCleanup(quiet.stop)
 
     def run_with(self, riot):
-        def no_gamedata():
+        def no_gamedata(set_number):
             raise OSError("offline")
 
         return collect.run({}, 1, riot, self.cache, self.output, no_gamedata)

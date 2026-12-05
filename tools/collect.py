@@ -151,7 +151,7 @@ def record_lp(riot, env):
         log(f"::warning::LP recording failed: {detail}")
 
 
-def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, fetch_gamedata=gamedata.download):
+def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build):
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     records = store.load(cache)
     error_text = None
@@ -178,7 +178,7 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, fetch_gamedata=game
         publish(output, set_number, slices, now)
         log(f"Published {len(slices)} stat slices for set {set_number}.")
         try:
-            write_json(output / "gamedata.json", gamedata.trim(fetch_gamedata(), set_number))
+            write_json(output / "gamedata.json", build_gamedata(set_number))
         except (OSError, ValueError, KeyError) as error:
             # Game data files can lag a new set; stats are still good without them.
             log(f"::warning::Game data not updated: {error}")

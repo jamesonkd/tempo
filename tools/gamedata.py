@@ -1,15 +1,34 @@
-"""Names, costs, traits and item recipes for the current set, from Community Dragon."""
+"""Names, costs, traits and item recipes for the current set.
+
+Community Dragon has the most detail. Right after a new set launches it can lag,
+so Riot's Data Dragon fills in names and pictures until it catches up.
+"""
 import json
 import urllib.request
 
 SOURCE = "https://raw.communitydragon.org/latest/cdragon/tft/en_us.json"
 ASSETS = "https://raw.communitydragon.org/latest/game/"
+DRAGON = "https://ddragon.leagueoflegends.com"
+DRAGON_KINDS = ("champion", "trait", "item")
+
+
+def fetch_json(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "tempo-collector"})
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return json.load(response)
 
 
 def download():
-    request = urllib.request.Request(SOURCE, headers={"User-Agent": "tempo-collector"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return json.load(response)
+    return fetch_json(SOURCE)
+
+
+def download_dragon():
+    """(version, {kind: entries by id}) from the newest Data Dragon release."""
+    version = fetch_json(f"{DRAGON}/api/versions.json")[0]
+    return version, {
+        kind: fetch_json(f"{DRAGON}/cdn/{version}/data/en_US/tft-{kind}.json")["data"]
+        for kind in DRAGON_KINDS
+    }
 
 
 def icon_url(path):
@@ -56,3 +75,59 @@ def trim(raw, set_number):
             if i.get("apiName") and i.get("name") and "Augment" not in i["apiName"]
         },
     }
+
+
+def from_dragon(version, files, set_number, raw):
+    """Same shape as trim. Item recipes still come from Community Dragon."""
+    if not any(str(set_number) in key for key in files["champion"]):
+        raise ValueError(f"game data has no set {set_number} yet")
+
+    def picture(kind, entry, field="full"):
+        image = entry.get("image", {})
+        name = image.get(field) or image.get("full")
+        return f"{DRAGON}/cdn/{version}/img/tft-{kind}/{name}" if name else None
+
+    known = {i["apiName"]: i for i in raw.get("items", []) if i.get("apiName")}
+
+    def item(key):
+        entry, extra = files["item"].get(key, {}), known.get(key, {})
+        return {
+            "name": entry.get("name") or extra.get("name"),
+            "desc": extra.get("desc"),
+            "recipe": extra.get("composition", []),
+            "icon": picture("item", entry) or icon_url(extra.get("icon")),
+        }
+
+    items = {key: item(key) for key in files["item"]}
+    for part in [part for value in items.values() for part in value["recipe"]]:
+        if part not in items:
+            items[part] = item(part)
+    return {
+        "set": set_number,
+        "champions": {
+            key: {
+                "name": c.get("name"),
+                "cost": c.get("cost"),
+                "traits": [],  # Data Dragon doesn't list them
+                "icon": picture("champion", c, "icon"),
+                "splash": picture("champion", c),
+            }
+            for key, c in files["champion"].items()
+        },
+        "traits": {
+            key: {"name": t.get("name"), "desc": None, "breakpoints": [],
+                  "icon": picture("trait", t)}
+            for key, t in files["trait"].items()
+        },
+        "items": items,
+    }
+
+
+def build(set_number, community=download, dragon=download_dragon):
+    raw = {}
+    try:
+        raw = community()
+        return trim(raw, set_number)
+    except (OSError, ValueError, KeyError):
+        version, files = dragon()
+        return from_dragon(version, files, set_number, raw)
