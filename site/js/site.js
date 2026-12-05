@@ -1,0 +1,111 @@
+// Routing between pages, and the patch and rank filters they share.
+import { clearCache, load, previousPatch, when } from "./data.js";
+import { compList, compPage, guidePage, tierPage } from "./views.js";
+
+const $ = (id) => document.getElementById(id);
+const rankLabel = (r) => (r === "all" ? "All sampled" : r[0].toUpperCase() + r.slice(1));
+
+let active = false;
+let renders = 0;
+
+// Signed in on a wide screen, the account sits at the foot of the sidebar. Otherwise it stays
+// in the top bar, so the sign-in button is never inside the hidden sidebar.
+const wide = window.matchMedia("(min-width: 701px)");
+const account = document.querySelector(".account");
+
+function placeAccount() {
+  document.querySelector(active && wide.matches ? "#nav" : "header").append(account);
+}
+wide.addEventListener("change", placeAccount);
+
+function fill(select, values, label = (v) => v) {
+  const previous = select.value;
+  select.replaceChildren(...values.map((v) => new Option(label(v), v)));
+  if (values.includes(previous)) select.value = previous;
+}
+
+async function render() {
+  if (!active) return;
+  const turn = ++renders;
+  const stale = () => !active || turn !== renders;
+  const [page = "", argument] = location.hash.replace(/^#\/?/, "").split("/");
+  const view = $("view");
+  const meta = $("stats-meta");
+  try {
+    const [index, status, game] = await Promise.all(
+      ["index.json", "status.json", "gamedata.json"].map(load));
+    if (stale()) return;
+
+    const warning = $("stats-warning");
+    warning.hidden = status?.ok !== false;
+    if (!warning.hidden) {
+      warning.textContent = `The refresh on ${when(status.attempted)} failed. ` +
+        (index ? "Showing the last good data." : "No stats have been published yet.");
+    }
+    for (const link of document.querySelectorAll("#nav a")) {
+      const target = link.getAttribute("href").slice(2);
+      link.classList.toggle("active", target === (page === "comp" ? "" : page));
+    }
+
+    // The set guide needs only game data.
+    $("filters").hidden = page === "guide" || !index;
+    meta.hidden = page === "guide";
+    if (page === "guide") return view.replaceChildren(...guidePage({ game }));
+    if (!index) {
+      meta.textContent = "No stats yet. Run the Collect stats workflow.";
+      return view.replaceChildren();
+    }
+
+    const patches = [...new Set(index.slices.map((s) => s.patch))];
+    fill($("patch"), patches);
+    const inPatch = index.slices.filter((s) => s.patch === $("patch").value);
+    fill($("rank"), inPatch.map((s) => s.rank), rankLabel);
+    const rank = $("rank").value;
+    const older = previousPatch(patches, $("patch").value);
+    const oldSlice = index.slices.find((s) => s.patch === older && s.rank === rank);
+    const [stats, before] = await Promise.all([
+      load(inPatch.find((s) => s.rank === rank).file),
+      oldSlice ? load(oldSlice.file) : null,
+    ]);
+    if (stale()) return;
+
+    meta.textContent =
+      `Patch ${stats.patch} · Updated ${when(stats.updated)} · ${stats.matches} matches` +
+      (stats.early ? " · Early data" : "");
+    const context = { stats, before, game };
+    view.replaceChildren(...(
+      page === "comp" ? compPage({ ...context, id: argument })
+        : page === "tiers" ? tierPage({ ...context, tab: argument })
+        : compList({ ...context, base: "#/comp/" })));
+  } catch (error) {
+    console.error(error);
+    if (!stale()) {
+      meta.hidden = false;
+      meta.textContent = "Couldn't load stats. Try reloading.";
+      view.replaceChildren();
+    }
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  window.scrollTo(0, 0);
+  render();
+});
+$("patch").onchange = render;
+$("rank").onchange = render;
+
+export async function startSite() {
+  active = true;
+  clearCache();
+  $("site").hidden = false;
+  $("nav").hidden = false;
+  placeAccount();
+  await render();
+}
+
+export function hideSite() {
+  active = false;
+  $("site").hidden = true;
+  $("nav").hidden = true;
+  placeAccount();
+}

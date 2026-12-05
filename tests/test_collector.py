@@ -98,6 +98,14 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(summary["items"][0]["boards"], 80)
         self.assertNotIn("augments", summary)
 
+    def test_item_suggestions_use_only_top_four_boards(self):
+        records = [store.compact(match(f"M{i}"), "master") for i in range(10)]
+        best, worst = aggregate.summarize(records)["comps"]
+        carry = next(u for u in best["units"] if u["id"] == "TFT9_A")
+        self.assertEqual(carry["highBoards"], 40)
+        self.assertEqual(carry["topItems"], [{"id": "Bow", "boards": 40}, {"id": "Sword", "boards": 40}])
+        self.assertTrue(all(u["topItems"] == [] and u["highBoards"] == 0 for u in worst["units"]))
+
     def test_small_groups_are_left_out(self):
         self.assertEqual(aggregate.summarize([store.compact(match("M"), "master")])["comps"], [])
 

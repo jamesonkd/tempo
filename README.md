@@ -64,3 +64,13 @@ Phase 2 is done when stats refresh on schedule and show patch and time.
 ## Tests
 
     python -m unittest discover -s tests -v
+
+## Phase 3: the site
+
+Best comps, comp pages, tier lists and the set guide read the published JSON.
+
+- **New patches:** Set 19 matches don't say which patch they were played on. Add each new patch and
+  its date to `PATCH_DATES` in `tools/store.py`.
+- **New sets:** until Community Dragon has the set, names and pictures come from Riot's Data Dragon.
+  Champion traits and descriptions are missing during that time.
+- **Logo:** `python tools/make_logo.py` (needs Pillow) redraws the files in `site/img`.

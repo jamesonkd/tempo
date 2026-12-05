@@ -32,7 +32,7 @@ def trim(raw, set_number):
                 "name": c.get("name"),
                 "cost": c.get("cost"),
                 "traits": c.get("traits", []),
-                "icon": icon_url(c.get("squareIcon") or c.get("icon")),
+                "icon": icon_url(c.get("tileIcon") or c.get("squareIcon") or c.get("icon")),
             }
             for c in current.get("champions", [])
         },
