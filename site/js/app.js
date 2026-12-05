@@ -1,5 +1,5 @@
 import { firebaseConfig } from "./firebase-config.js";
-import { showStats } from "./stats.js";
+import { startSite, hideSite } from "./site.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const $ = (id) => document.getElementById(id);
@@ -11,9 +11,10 @@ function showStatus(message) {
 
 function showSignedOut() {
   $("who").textContent = "";
+  $("avatar").hidden = true;
   $("sign-in").hidden = false;
   $("sign-out").hidden = true;
-  $("home").hidden = true;
+  hideSite();
 }
 
 async function start() {
@@ -48,8 +49,10 @@ async function start() {
     }
     $("sign-in").hidden = true;
     $("sign-out").hidden = false;
-    $("home").hidden = true;
+    hideSite();
     $("who").textContent = user.displayName ?? "";
+    $("avatar").hidden = !user.photoURL;
+    if (user.photoURL) $("avatar").src = user.photoURL;
     showStatus("Checking access…");
     try {
       // The rules allow this write only for allowlisted accounts, so it doubles as the access check.
@@ -58,8 +61,7 @@ async function start() {
         lastSeen: store.serverTimestamp(),
       });
       showStatus("");
-      $("home").hidden = false;
-      await showStats();
+      await startSite();
     } catch (error) {
       showStatus(
         error.code === "permission-denied"

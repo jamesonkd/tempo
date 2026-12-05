@@ -3,14 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1426">
+  <meta name="theme-color" content="#0d0e10">
   <title>Tempo</title>
+  <link rel="icon" href="img/favicon-32.png" sizes="32x32">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header>
-    <a class="brand" href="#/">Tempo</a>
+  <nav id="nav" class="glass" aria-label="Pages" hidden>
+    <p class="brand"><img src="img/logo.svg" alt="" width="34" height="38">TEMPO</p>
+    <a href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/></svg><span>Comps</span></a>
+    <a href="#/tiers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg><span>Tier lists</span></a>
+    <a href="#/guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10"/></svg><span>Set guide</span></a>
+  </nav>
+  <header class="glass">
+    <a class="brand" href="#/"><img src="img/logo.svg" alt="" width="34" height="38">TEMPO</a>
     <div class="account">
+      <img id="avatar" alt="" referrerpolicy="no-referrer" hidden>
       <span id="who"></span>
       <button id="sign-in" type="button" hidden>Sign in with Google</button>
       <button id="sign-out" type="button" class="quiet" hidden>Sign out</button>
@@ -18,16 +31,17 @@
   </header>
   <main>
     <p id="status" class="card" role="status">Loading…</p>
-    <section id="home" hidden>
-      <h1>Best comps</h1>
+    <div id="site" hidden>
       <p id="stats-warning" class="card warning" role="alert" hidden></p>
-      <div class="filters">
-        <label>Patch <select id="patch"></select></label>
-        <label>Rank <select id="rank"></select></label>
+      <div class="toolbar">
+        <p id="stats-meta"></p>
+        <div id="filters" class="filters">
+          <label>Patch <select id="patch"></select></label>
+          <label>Rank <select id="rank"></select></label>
+        </div>
       </div>
-      <p id="stats-meta" class="muted"></p>
-      <ol id="comps" class="comps"></ol>
-    </section>
+      <section id="view"></section>
+    </div>
   </main>
   <footer class="muted">
     Tempo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or

@@ -82,6 +82,15 @@ def describe_comp(boards):
         for trait in board["traits"]:
             traits[trait["id"]] += trait["tier"]
     carry = max(sorted(core), key=lambda u: holders[u], default=None)
+    # Item suggestions come from high-placing (top 4) boards only, with sample sizes.
+    high_items = collections.defaultdict(collections.Counter)
+    high_boards = collections.Counter()
+    for board in boards:
+        if board["placement"] > 4:
+            continue
+        high_boards.update(units_of(board))
+        for unit in board["units"]:
+            high_items[unit["id"]].update(set(unit["items"]))
     return {
         "id": hashlib.sha1("|".join(sorted(core)).encode()).hexdigest()[:10],
         "carry": carry,
@@ -92,6 +101,11 @@ def describe_comp(boards):
                 "id": unit,
                 "share": round(unit_counts[unit] / len(boards), 2),
                 "items": [item for item, _ in item_counts[unit].most_common(3)],
+                "highBoards": high_boards[unit],
+                "topItems": [
+                    {"id": item, "boards": count}
+                    for item, count in sorted(high_items[unit].items(), key=lambda e: (-e[1], e[0]))[:6]
+                ],
             }
             for unit in sorted(core, key=lambda u: (-unit_counts[u], u))
         ],
