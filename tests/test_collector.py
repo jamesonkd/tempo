@@ -53,6 +53,9 @@ class FakeRiot:
     def ladder(self, tier):
         return [f"p-{tier}"]
 
+    def entries(self, tier, division):
+        return []
+
     def match_ids(self, puuid, start_time):
         return self.ids
 
@@ -171,15 +174,39 @@ class RiotTests(unittest.TestCase):
 class LadderTests(unittest.TestCase):
     def test_empty_ladder_error_explains_without_values(self):
         def get(url):
+            if "/entries/" in url:
+                return []
             return {"entries": [{"summonerId": "private"}] if "master" in url else []}
 
         riot = Riot("k", "americas", get=get)
-        with self.assertRaises(RiotError) as caught:
+        with mock.patch.object(collect, "log"), self.assertRaises(RiotError) as caught:
             collect.crawl(riot, {}, 0)
         message = str(caught.exception)
         self.assertIn("na1 challenger: 0 entries", message)
         self.assertIn("summonerId", message)
         self.assertNotIn("private", message)
+
+
+    def test_falls_back_to_lower_ranks_only_when_needed(self):
+        urls = []
+
+        def get(url):
+            urls.append(url)
+            if "/entries/" in url:
+                return [{"puuid": f"{url}-{i}"} for i in range(20)]
+            return {"entries": []}
+
+        with mock.patch.object(collect, "log"):
+            players = collect.find_players(Riot("k", "americas", get=get, limiter=mock.Mock()))
+        self.assertEqual({tier for _, tier in players}, {"diamond"})
+        self.assertEqual(len(players), 80)
+        self.assertIn("/entries/DIAMOND/I?", urls[3])
+
+        full = {"entries": [{"puuid": str(i)} for i in range(60)]}
+        urls.clear()
+        collect.find_players(Riot("k", "americas", get=lambda u: urls.append(u) or full,
+                                  limiter=mock.Mock()))
+        self.assertEqual(len(urls), 3)
 
 
 class OtherTests(unittest.TestCase):

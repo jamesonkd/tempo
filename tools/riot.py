@@ -66,6 +66,17 @@ class Riot:
         self.ladder_notes.append(note)
         return players
 
+    def entries(self, tier, division):
+        """PUUIDs from the first page of a division below Master."""
+        data = self._call(
+            self.platform, f"/tft/league/v1/entries/{tier.upper()}/{division}?queue=RANKED_TFT&page=1"
+        )
+        players = [entry["puuid"] for entry in data if entry.get("puuid")]
+        self.ladder_notes.append(
+            f"{self.platform} {tier} {division}: {len(data)} entries, {len(players)} with puuid"
+        )
+        return players
+
     def match_ids(self, puuid, start_time, count=20):
         return self._call(
             self.region,

@@ -22,7 +22,10 @@ from riot import Riot
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "data" / "matches.jsonl.gz"
 OUTPUT = ROOT / "data" / "public"
-TIERS = ("challenger", "grandmaster", "master")
+APEX_TIERS = ("challenger", "grandmaster", "master")
+LOWER_TIERS = ("diamond", "emerald", "platinum")  # used while the apex ladders are thin
+TIERS = APEX_TIERS + LOWER_TIERS
+MIN_PLAYERS = 50
 LOOKBACK_SECONDS = 3 * 24 * 3600
 
 
@@ -35,11 +38,21 @@ def stop_run(error):
     return error.status in (401, 403, 429)
 
 
+def find_players(riot):
+    """(puuid, tier) from the highest ranks that have enough players."""
+    players = [(puuid, tier) for tier in APEX_TIERS for puuid in riot.ladder(tier)]
+    for tier in LOWER_TIERS:
+        if len(players) >= MIN_PLAYERS:
+            break
+        log(f"Only {len(players)} players so far; also sampling {tier}.")
+        for division in ("I", "II", "III", "IV"):
+            players += [(puuid, tier) for puuid in riot.entries(tier, division)]
+    return players
+
+
 def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle):
     """Add unseen matches to records until the time budget runs out."""
-    players = []
-    for tier in TIERS:
-        players += [(puuid, tier) for puuid in riot.ladder(tier)]
+    players = find_players(riot)
     if not players:
         notes = "; ".join(getattr(riot, "ladder_notes", []))
         raise RiotError(f"the ladders returned no players ({notes})")
