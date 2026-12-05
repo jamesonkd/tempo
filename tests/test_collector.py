@@ -86,6 +86,26 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(store.load(path), records)
 
 
+class RejectionTests(unittest.TestCase):
+    def test_either_queue_spelling_counts(self):
+        game = match("M")
+        game["info"]["queueId"] = game["info"].pop("queue_id")
+        self.assertIn("boards", store.compact(game, "master"))
+
+    def test_run_with_nothing_ranked_says_why_without_player_data(self):
+        class Normals(FakeRiot):
+            def match(self, match_id):
+                return match(match_id, queue=1090)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(collect, "log"):
+            output = Path(folder) / "public"
+            collect.run({}, 1, Normals(["M1", "M2"]), Path(folder) / "m.gz", output)
+            error = json.loads((output / "status.json").read_text(encoding="utf-8"))["error"]
+        self.assertIn("2 x [queue_id=1090", error)
+        self.assertIn("Version 16.3.1.2", error)
+        self.assertNotIn("secret-puuid", error)
+
+
 class AggregateTests(unittest.TestCase):
     def test_groups_two_comps_with_correct_numbers(self):
         records = [store.compact(match(f"M{i}"), "master") for i in range(10)]

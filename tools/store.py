@@ -20,12 +20,25 @@ def patch_key(patch):
     return tuple(int(part) for part in patch.split("."))
 
 
+def queue_of(info):
+    # Riot has used both spellings.
+    return info.get("queue_id", info.get("queueId"))
+
+
+def describe(info):
+    """Why a game was or wasn't counted. Game settings only, nothing about players."""
+    version = str(info.get("game_version", ""))[:60]
+    return (f"queue_id={info.get('queue_id')} queueId={info.get('queueId')} "
+            f"type={info.get('tft_game_type')} set={info.get('tft_set_number')} "
+            f"patch={patch_of(version)} version={version!r}")
+
+
 def compact(match, rank):
     """Reduce a Riot match to a record. Non-ranked games keep only their ID."""
     info = match["info"]
     record = {"id": match["metadata"]["match_id"], "time": info.get("game_datetime", 0)}
     patch = patch_of(info.get("game_version"))
-    if info.get("queue_id") != RANKED_QUEUE or not patch:
+    if queue_of(info) != RANKED_QUEUE or not patch:
         return record
     record.update(
         patch=patch,

@@ -4,6 +4,7 @@ Environment: RIOT_API_KEY, RIOT_REGION, and optionally RIOT_PLATFORM, RIOT_ID,
 FRIEND_RIOT_ID, FIREBASE_SERVICE_ACCOUNT. Logs never include names or IDs.
 """
 import argparse
+import collections
 import datetime
 import json
 import os
@@ -50,7 +51,20 @@ def find_players(riot):
     return players
 
 
-def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle):
+def rejection_report(rejected):
+    """The most common kinds of game that were not counted."""
+    kinds = collections.Counter()
+    examples = {}
+    for text in rejected:
+        # Group without the build number, which differs between servers.
+        key = text.split(" version=")[0]
+        kinds[key] += 1
+        examples.setdefault(key, text)
+    return "; ".join(f"{count} x [{examples[key]}]" for key, count in kinds.most_common(4))
+
+
+def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle,
+          rejected=None):
     """Add unseen matches to records until the time budget runs out."""
     players = find_players(riot)
     if not players:
@@ -67,7 +81,10 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
                 if clock() >= deadline:
                     break
                 if match_id not in records:
-                    records[match_id] = store.compact(riot.match(match_id), tier)
+                    match = riot.match(match_id)
+                    records[match_id] = store.compact(match, tier)
+                    if rejected is not None and "boards" not in records[match_id]:
+                        rejected.append(store.describe(match["info"]))
                     added += 1
             failures = 0
         except RiotError as error:
@@ -142,12 +159,17 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, fetch_gamedata=game
             riot = Riot(key, env.get("RIOT_REGION", "").strip().lower(),
                         env.get("RIOT_PLATFORM", "").strip())
         record_lp(riot, env)
+        rejected = []
         try:
-            added = crawl(riot, records, time.monotonic() + minutes * 60)
-            log(f"Fetched {added} new matches.")
+            added = crawl(riot, records, time.monotonic() + minutes * 60, rejected=rejected)
+            log(f"Fetched {added} new matches, {added - len(rejected)} of them ranked.")
         finally:
+            if rejected:
+                log(f"Not counted: {rejection_report(rejected)}")
             records = store.prune(records)
             store.save(cache, records)  # keep what was fetched, even on failure
+        if rejected and not any(r.get("boards") for r in records.values()):
+            raise RiotError(f"no ranked matches; not counted: {rejection_report(rejected)}")
         set_number, slices = build_slices(records)
         publish(output, set_number, slices, now)
         log(f"Published {len(slices)} stat slices for set {set_number}.")

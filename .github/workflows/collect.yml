@@ -1,6 +1,10 @@
 name: Collect stats
 on:
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes to spend fetching (use 3 for a test)
+        default: "40"
   schedule:
     - cron: "17 */6 * * *"
 permissions:
@@ -25,15 +29,16 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: data/matches.jsonl.gz
-          key: matches-${{ github.run_id }}
-          restore-keys: matches-
+          key: matches-v2-${{ github.run_id }}
+          restore-keys: matches-v2-
       - name: Restore published stats
         run: |
           mkdir -p data/public
           if git fetch -q --depth=1 origin data; then git archive FETCH_HEAD | tar -x -C data/public; fi
       - name: Collect
-        run: python tools/collect.py --minutes 40
+        run: python tools/collect.py --minutes "$MINUTES"
         env:
+          MINUTES: ${{ inputs.minutes || '40' }}
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
           RIOT_REGION: ${{ secrets.RIOT_REGION }}
           RIOT_PLATFORM: ${{ vars.RIOT_PLATFORM }}
@@ -45,7 +50,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: data/matches.jsonl.gz
-          key: matches-${{ github.run_id }}
+          key: matches-v2-${{ github.run_id }}
       - name: Publish to the data branch and redeploy
         if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
         env:
