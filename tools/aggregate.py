@@ -9,6 +9,7 @@ SIMILARITY = 0.6     # Jaccard overlap of unit sets for two boards to be the sam
 CORE_SHARE = 0.5     # a unit is core if at least this share of a comp's boards run it
 MIN_COMP_BOARDS = 20
 MIN_ENTRY_BOARDS = 10
+MIN_SET_BOARDS = 5  # three-item sets; the site marks any under its FEW (20) as small samples
 EARLY_MATCHES = 500  # below this, results are labelled early data
 EMBLEM_SHARE = 0.1   # emblems on fewer of a comp's boards than this aren't listed
 MOST_USED, BEST = 15, 10  # item sets kept per champion: the most played and the best placed
@@ -233,7 +234,7 @@ def unit_builds(boards):
     for unit in sorted(found):
         rows = {
             "items": build_rows(found[unit]["items"], MIN_ITEM_BOARDS),
-            "sets": most_used_and_best(build_rows(found[unit]["sets"], MIN_ENTRY_BOARDS)),
+            "sets": most_used_and_best(build_rows(found[unit]["sets"], MIN_SET_BOARDS)),
             "emblems": build_rows(found[unit]["emblems"], MIN_ITEM_BOARDS),
         }
         if any(rows.values()):

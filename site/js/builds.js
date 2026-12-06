@@ -262,18 +262,26 @@ function itemPage({ stats, game, item: id }) {
   ].filter(Boolean);
 }
 
-// With too few boards for exact three-item sets, the best single items on their own.
+// With too few boards for exact three-item sets, three single items on their own: the ones that
+// improved placement most among those with enough games, then the most used of the rest, which
+// are marked as small samples.
 function suggestedItems(game, rows) {
-  const best = rows.filter((r) => r.letter && r.items.length === 1 && itemKind(r.items[0]) === "normal")
-    .sort(byChange).slice(0, 3);
+  const normal = rows.filter((r) => r.items.length === 1 && itemKind(r.items[0]) === "normal");
+  const judged = normal.filter((r) => r.letter).sort(byChange).slice(0, 3);
+  const rest = normal.filter((r) => !r.letter).sort((a, b) => b.boards - a.boards)
+    .slice(0, 3 - judged.length);
+  const best = [...judged, ...rest];
   if (!best.length) return null;
   return el("div", { className: "card" },
-    el("h3", { textContent: "Best items so far" }),
+    el("h3", { textContent: "Suggested items" }),
     el("div", { className: "build-items" }, ...best.map((r) => itemPicture(game, r.items[0], "medium"))),
     el("span", { className: "build-names",
-      textContent: best.map((r) => nameIn(game?.items, r.items[0])).join(" · ") }),
-    el("small", { className: "muted", textContent:
-      "The single items that did best on their own. Not enough games yet for an exact set." }));
+      textContent: best.map((r) => `${nameIn(game?.items, r.items[0])} (${r.boards})`).join(" · ") }),
+    el("small", { className: "muted", textContent: rest.length
+      ? "Not enough games for an exact set. The best single items so far, and the most used where " +
+        "there are too few games to judge. Numbers in brackets are games."
+      : "Not enough games for an exact set. These single items did best on their own. " +
+        "Numbers in brackets are games." }));
 }
 
 // The champion's best set and most played set, side by side.
@@ -312,8 +320,8 @@ function championPage({ stats, game, id }) {
       (k) => { state.tab = k; draw(); }));
     const setsEmpty = key === "sets" && !rows.length;
     body.replaceChildren(setsEmpty ? note(
-      "No exact three-item set has enough games yet (each needs 10 boards of the same three " +
-      "items). The Completed tab ranks single items instead.") : rows.length ? el("ol", { className: "builds" },
+      "No exact three-item set has been seen often enough yet (each needs 5 boards with the same " +
+      "three items). The Completed tab ranks single items instead.") : rows.length ? el("ol", { className: "builds" },
       ...[...rows].sort(state.sort === "boards" ? SORTS.boards[1] : (a, b) => a.place - b.place)
         .map((row) =>
         buildRow(game, row, { usual, total: build.boards })))
