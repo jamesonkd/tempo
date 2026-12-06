@@ -535,3 +535,17 @@ svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
 .record.blue { --hue: #a78bfa; }
 @media (max-width: 420px) { .records { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .record.pink { --hue: #f472b6; }
+
+/* First sign-in: join with an invite code. */
+.join { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 24px auto; padding: 20px; }
+.join label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+.join input { min-height: 40px; padding: 0 12px; background: rgba(20, 20, 28, .45); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; font: inherit; }
+.join button { align-self: flex-start; padding: 9px 22px; background: var(--accent); color: var(--on-accent); border: 0; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; }
+.join-error { color: var(--bad); font-size: 13px; }
+
+/* First sign-in: join with an invite code. */
+.join { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 24px auto; padding: 20px; }
+.join label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+.join input { min-height: 40px; padding: 0 12px; background: rgba(20, 20, 28, .45); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; font: inherit; }
+.join button { align-self: flex-start; padding: 9px 22px; background: var(--accent); color: var(--on-accent); border: 0; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; }
+.join-error { color: var(--bad); font-size: 13px; }

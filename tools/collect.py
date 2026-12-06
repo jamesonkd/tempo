@@ -141,12 +141,29 @@ def publish(output, set_number, slices, updated):
             old.unlink()
 
 
-def our_riot_ids(env):
-    return [env[k].strip() for k in ("RIOT_ID", "FRIEND_RIOT_ID") if env.get(k, "").strip()]
+def our_riot_ids(env, joined=()):
+    """RIOT_ID, FRIEND_RIOT_ID and the Riot IDs people entered when they joined, without repeats."""
+    ids = [env[k].strip() for k in ("RIOT_ID", "FRIEND_RIOT_ID") if env.get(k, "").strip()]
+    seen, unique = set(), []
+    for riot_id in [*ids, *joined]:
+        if riot_id.lower() not in seen:
+            seen.add(riot_id.lower())
+            unique.append(riot_id)
+    return unique
 
 
-def record_games(riot, env):
-    riot_ids = our_riot_ids(env)
+def joined_riot_ids(env):
+    secret = env.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
+    if not secret:
+        return []
+    try:
+        return mygames.allowlist_riot_ids(secret)
+    except Exception as error:  # the accounts from the secrets still work
+        log(f"::warning::Reading joined accounts failed: {type(error).__name__}")
+        return []
+
+
+def record_games(riot, env, riot_ids):
     secret = env.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if not riot_ids or not secret:
         return
@@ -159,8 +176,7 @@ def record_games(riot, env):
         log(f"::warning::Saving our games failed: {detail}")
 
 
-def record_lp(riot, env):
-    riot_ids = our_riot_ids(env)
+def record_lp(riot, env, riot_ids):
     secret = env.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if not riot_ids or not secret:
         log("LP not recorded: RIOT_ID or FIREBASE_SERVICE_ACCOUNT is not set.")
@@ -185,8 +201,9 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
                 raise RiotError("RIOT_API_KEY is not set")
             riot = Riot(key, env.get("RIOT_REGION", "").strip().lower(),
                         env.get("RIOT_PLATFORM", "").strip())
-        record_lp(riot, env)
-        record_games(riot, env)
+        riot_ids = our_riot_ids(env, joined_riot_ids(env))
+        record_lp(riot, env, riot_ids)
+        record_games(riot, env, riot_ids)
         rejected = []
         try:
             added = crawl(riot, records, time.monotonic() + minutes * 60, rejected=rejected)

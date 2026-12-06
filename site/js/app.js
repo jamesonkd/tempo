@@ -16,6 +16,7 @@ function showSignedOut() {
   $("sign-in").hidden = false;
   $("sign-out").hidden = true;
   hideSite();
+  $("join").hidden = true;
   disconnectGuides();
 }
 
@@ -56,6 +57,11 @@ async function start() {
     $("avatar").hidden = !user.photoURL;
     if (user.photoURL) $("avatar").src = user.photoURL;
     showStatus("Checking access…");
+    $("join").hidden = true;
+    await enter(user);
+  });
+
+  async function enter(user) {
     try {
       // The rules allow this write only for allowlisted accounts, so it doubles as the access check.
       await store.setDoc(store.doc(db, "members", user.uid), {
@@ -66,13 +72,41 @@ async function start() {
       connectGuides({ db, store, user });
       await startSite();
     } catch (error) {
-      showStatus(
-        error.code === "permission-denied"
-          ? "This Google account isn't on Tempo's allowlist."
-          : `Couldn't reach the database (${error.code ?? error.message}).`
-      );
+      if (error.code === "permission-denied") {
+        showStatus("");
+        showJoin(user);
+      } else {
+        showStatus(`Couldn't reach the database (${error.code ?? error.message}).`);
+      }
     }
-  });
+  }
+
+  // Not on the list yet: join with the invite code and a Riot ID. The rules check the code.
+  function showJoin(user) {
+    const form = $("join");
+    form.hidden = false;
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const error = $("join-error");
+      error.hidden = true;
+      try {
+        await store.setDoc(store.doc(db, "allowlist", user.email.toLowerCase()), {
+          riotId: $("join-riot").value.trim(),
+          invite: $("join-code").value.trim(),
+        });
+      } catch (failure) {
+        error.textContent = failure.code === "permission-denied"
+          ? "That didn't work. Check the invite code, and that the Riot ID looks like Name#TAG."
+          : `Couldn't reach the database (${failure.code ?? failure.message}).`;
+        error.hidden = false;
+        return;
+      }
+      $("join-code").value = "";
+      form.hidden = true;
+      showStatus("Checking access…");
+      await enter(user);
+    };
+  }
 }
 
 start().catch((error) => showStatus(`Tempo couldn't start (${error.message}).`));

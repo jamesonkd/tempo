@@ -33,6 +33,14 @@
   </header>
   <main>
     <p id="status" class="card" role="status">Loading…</p>
+    <form id="join" class="card join" hidden>
+      <h2>Join Tempo</h2>
+      <p>This Google account isn't on the list yet. Enter your Riot ID and the invite code you were given.</p>
+      <label>Riot ID <input id="join-riot" type="text" placeholder="Name#TAG" autocomplete="off" required minlength="3" maxlength="40"></label>
+      <label>Invite code <input id="join-code" type="password" autocomplete="off" required></label>
+      <p id="join-error" class="join-error" role="alert" hidden></p>
+      <button type="submit">Join</button>
+    </form>
     <div id="site" hidden>
       <p id="stats-warning" class="card warning" role="alert" hidden></p>
       <p id="old-patch" class="card old-patch" hidden>

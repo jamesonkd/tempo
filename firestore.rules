@@ -9,7 +9,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email));
     }
 
-    // Everything not matched below, including allowlist itself, is denied to clients.
+    // Everything not matched below, including config/, is denied to clients.
 
     match /members/{uid} {
       allow read: if allowed();
@@ -25,12 +25,34 @@ service cloud.firestore {
       allow delete: if allowed() && resource.data.ownerUid == request.auth.uid;
     }
 
+    // Each person can read only their own allowlist document. Its `riotId` field (set by hand in
+    // the console) says whose games and rank they may see.
+    match /allowlist/{email} {
+      allow get: if request.auth != null && request.auth.token.email == email;
+      // Joining: a signed-in person adds only their own entry, with the invite code that is stored
+      // by hand at config/invite (field `code`). Nobody can read config/ from the site.
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == email
+        && request.resource.data.keys().hasOnly(['riotId', 'invite'])
+        && request.resource.data.riotId is string
+        && request.resource.data.riotId.size() >= 3 && request.resource.data.riotId.size() <= 40
+        && request.resource.data.riotId.matches('.+#.+')
+        && request.resource.data.invite is string
+        && request.resource.data.invite == get(/databases/$(database)/documents/config/invite).data.code;
+    }
+
     // Written only by the collector's service account, which bypasses these rules.
+    // Games and rank are private to the person whose Riot ID they carry: not shared between us.
+    function mine() {
+      return allowed() && resource.data.riotId
+        == get(/databases/$(database)/documents/allowlist/$(request.auth.token.email)).data.riotId;
+    }
     match /matches/{matchId} {
-      allow read: if allowed();
+      allow read: if mine();
     }
     match /lpHistory/{entryId} {
-      allow read: if allowed();
+      allow read: if mine();
     }
   }
 }

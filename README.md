@@ -12,8 +12,14 @@ win rates or placement rankings (Riot's TFT policy).
 2. Authentication > Sign-in method: enable **Google**.
 3. Firestore Database: create a database in **production mode**.
 4. Firestore > Rules: paste the contents of `firestore.rules` and publish.
-5. Firestore > Data: create a collection `allowlist`. Add one document per person, with the
-   **document ID set to their Google email in lowercase** and any field, such as `ok: true`.
+5. Firestore > Data: create a collection `config` with one document `invite` and a field `code`
+   (string) holding an invite code you make up. The site can't read it. Anyone you give the code
+   to can sign in with Google, enter it with their Riot ID, and add themselves to the allowlist.
+   Change the code to stop new people joining.
+   Create a collection `allowlist` for yourself. Add one document per person, with the
+   **document ID set to their Google email in lowercase** and a field `riotId` (string) holding
+   that person's Riot ID exactly as given to the collector, such as `Name#TAG`. My games shows each
+   person only the games and rank carrying their own `riotId`, so yours and a friend's stay separate.
 6. Project settings > Your apps: add a Web app, then copy `apiKey`, `authDomain`, `projectId`
    and `appId` into `site/js/firebase-config.js`.
 

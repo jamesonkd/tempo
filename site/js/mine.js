@@ -421,8 +421,8 @@ export async function minePage({ stats, game, set }) {
   if (!players.length) {
     return [el("h1", { textContent: "My games" }),
       note(older ? `No Set ${set} games saved yet (${older} from older sets are hidden). They appear after the next Collect stats run.`
-        : "Nothing saved yet. Your games and rank appear after the next Collect stats run that " +
-          "has your Riot ID and the Firebase key set (see the README).")];
+        : "Nothing to show yet. Your allowlist document needs a riotId field holding your Riot ID, " +
+          "and the Collect stats run needs that Riot ID and the Firebase key (see the README).")];
   }
   // Whoever has the most games first: that is the one using this the most.
   const played = (p) => games.filter((g) => g.riotId === p).length;

@@ -2,6 +2,7 @@
 
 The public stats never carry these: they hold names and results that belong to the two of us.
 """
+import hashlib
 import time
 
 import lp
@@ -43,6 +44,13 @@ def game_body(match, puuid, riot_id):
     }
 
 
+def allowlist_riot_ids(service_account_json):
+    """Riot IDs that people typed in when they joined (allowlist/<email>.riotId)."""
+    found = lp.connect(service_account_json).collection("allowlist").stream()
+    return [text.strip() for text in (doc.to_dict().get("riotId") for doc in found)
+            if isinstance(text, str) and text.strip()]
+
+
 def firestore_store(service_account_json):
     """(exists, create) for the matches collection."""
     from google.api_core.exceptions import AlreadyExists
@@ -65,11 +73,12 @@ def record(riot, riot_ids, exists, create, now=time.time):
     """Save each account's recent games that aren't saved yet. Returns how many were added."""
     added = 0
     since = now() - LOOKBACK_DAYS * 24 * 3600
-    for slot, riot_id in enumerate(riot_ids):
+    for riot_id in riot_ids:
         puuid = riot.puuid(riot_id)
         for match_id in riot.match_ids(puuid, since, PER_ACCOUNT):
-            # Two of us can be in one match, so the slot is part of the name, not the Riot ID.
-            document_id = f"{match_id}_{slot}"
+            # Two of us can be in one match, so the account is part of the name. A hash keeps the
+            # Riot ID itself out of document names and does not shift when others join.
+            document_id = f"{match_id}_{hashlib.sha256(riot_id.lower().encode()).hexdigest()[:8]}"
             if exists(document_id):
                 continue
             body = game_body(riot.match(match_id), puuid, riot_id)

@@ -452,5 +452,12 @@ class OtherTests(unittest.TestCase):
             gamedata.trim(raw, 10)
 
 
+class OurRiotIdsTests(unittest.TestCase):
+    def test_joins_secrets_and_joined_accounts_without_repeats(self):
+        env = {"RIOT_ID": "Me#1", "FRIEND_RIOT_ID": " "}
+        ids = collect.our_riot_ids(env, ["me#1", "Pal#2", "pal#2", "Third#3"])
+        self.assertEqual(ids, ["Me#1", "Pal#2", "Third#3"])
+
+
 if __name__ == "__main__":
     unittest.main()

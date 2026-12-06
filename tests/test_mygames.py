@@ -1,9 +1,14 @@
+import hashlib
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import mygames  # noqa: E402
+
+
+def tag(match_id, riot_id):
+    return f"{match_id}_{hashlib.sha256(riot_id.lower().encode()).hexdigest()[:8]}"
 
 
 def match(match_id, queue=1100):
@@ -52,9 +57,9 @@ class MyGamesTests(unittest.TestCase):
         riot = Riot({"M1": match("M1"), "M2": match("M2", queue=1090)})
         added = mygames.record(riot, ["me#1", "pal#2"], saved.__contains__, saved.__setitem__)
         self.assertEqual(added, 4)
-        self.assertEqual(saved["M1_0"]["placement"], 3)
-        self.assertEqual(saved["M1_1"]["placement"], 5)
-        self.assertEqual(saved["M2_0"]["queue"], 1090)
+        self.assertEqual(saved[tag("M1", "me#1")]["placement"], 3)
+        self.assertEqual(saved[tag("M1", "pal#2")]["placement"], 5)
+        self.assertEqual(saved[tag("M2", "me#1")]["queue"], 1090)
         # A second run asks Riot for nothing it already has.
         again = Riot({"M1": match("M1"), "M2": match("M2")})
         self.assertEqual(mygames.record(again, ["me#1", "pal#2"], saved.__contains__,
