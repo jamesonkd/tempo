@@ -67,7 +67,8 @@ service cloud.firestore {
     }
 
     // Written only by the collector's service account, which bypasses these rules.
-    // Games and rank are private to the person whose Riot ID they carry: not shared between us.
+    // Games and rank belong to the person whose Riot ID they carry. Other members see them only if
+    // that person has left sharing on.
     function mine() {
       return allowed() && resource.data.riotId
         == get(/databases/$(database)/documents/allowlist/$(request.auth.token.email)).data.riotId;
