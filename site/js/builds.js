@@ -1,7 +1,7 @@
 // Item builds from our own matches: by champion (best items) and by item (best champions).
 // "#/builds" lists champions, "#/builds/<champion>" is one champion, "#/builds/items" lists
 // items and "#/builds/item/<item>" is one item.
-import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf, tierLetter } from "./data.js";
+import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf } from "./data.js";
 import { compTitle, el, note, tile, unitFigure } from "./views.js";
 
 const FEW = 20;  // below this many games an average swings a lot, so it is marked
@@ -47,12 +47,22 @@ function byItem(stats) {
   return items;
 }
 
+// A tier from how much an item improves a champion's placement, not from its place in the list,
+// so several items can share a tier, and a champion can have none in S. A small sample is pulled
+// towards no change first, so a lucky handful of games can't earn a top tier.
+const SHRINK = 20;
+const GRADES = [[-0.5, "S"], [-0.25, "A"], [0, "B"], [0.3, "C"]];
+const gradeOf = (change, boards) => {
+  const steady = change * boards / (boards + SHRINK);
+  return (GRADES.find(([limit]) => steady <= limit) ?? [0, "D"])[1];
+};
+
 // Best first, each with a tier by change in placement. Those with too few games to judge go
 // last, without one.
 function graded(rows) {
   const judged = rows.filter((r) => r.boards >= FEW && r.change !== null).sort(byChange);
   return [
-    ...judged.map((r, i) => ({ ...r, letter: tierLetter(i, judged.length), place: i })),
+    ...judged.map((r, i) => ({ ...r, letter: gradeOf(r.change, r.boards), place: i })),
     ...rows.filter((r) => !judged.includes(r)).sort(byChange)
       .map((r, i) => ({ ...r, letter: null, place: judged.length + i })),
   ];
@@ -252,9 +262,23 @@ function itemPage({ stats, game, item: id }) {
   ].filter(Boolean);
 }
 
+// With too few boards for exact three-item sets, the best single items on their own.
+function suggestedItems(game, rows) {
+  const best = rows.filter((r) => r.letter && r.items.length === 1 && itemKind(r.items[0]) === "normal")
+    .sort(byChange).slice(0, 3);
+  if (!best.length) return null;
+  return el("div", { className: "card" },
+    el("h3", { textContent: "Best items so far" }),
+    el("div", { className: "build-items" }, ...best.map((r) => itemPicture(game, r.items[0], "medium"))),
+    el("span", { className: "build-names",
+      textContent: best.map((r) => nameIn(game?.items, r.items[0])).join(" · ") }),
+    el("small", { className: "muted", textContent:
+      "The single items that did best on their own. Not enough games yet for an exact set." }));
+}
+
 // The champion's best set and most played set, side by side.
-function highlights(game, build, usual) {
-  if (!build.sets.length) return null;
+function highlights(game, build, usual, fallbackRows) {
+  if (!build.sets.length) return fallbackRows ? suggestedItems(game, fallbackRows) : null;
   const solid = build.sets.filter((r) => r.boards >= FEW);
   const best = [...(solid.length ? solid : build.sets)].sort((a, b) => a.average - b.average)[0];
   const popular = [...build.sets].sort((a, b) => b.boards - a.boards)[0];
@@ -286,7 +310,10 @@ function championPage({ stats, game, id }) {
     const [key, , rows] = tabs.find(([k]) => k === state.tab) ?? tabs[0];
     bar.replaceChildren(...pills(tabs.map(([k, label]) => [k, label]), key,
       (k) => { state.tab = k; draw(); }));
-    body.replaceChildren(rows.length ? el("ol", { className: "builds" },
+    const setsEmpty = key === "sets" && !rows.length;
+    body.replaceChildren(setsEmpty ? note(
+      "No exact three-item set has enough games yet (each needs 10 boards of the same three " +
+      "items). The Completed tab ranks single items instead.") : rows.length ? el("ol", { className: "builds" },
       ...[...rows].sort(state.sort === "boards" ? SORTS.boards[1] : (a, b) => a.place - b.place)
         .map((row) =>
         buildRow(game, row, { usual, total: build.boards })))
@@ -300,14 +327,15 @@ function championPage({ stats, game, id }) {
       el("h1", { className: "build-title" },
         tile(game?.champions, id, `medium cost-${costOf(game, id)}`), nameIn(game?.champions, id)),
       el("div", { className: "filters" }, sort)),
-    highlights(game, build, usual),
+    highlights(game, build, usual, tabs.find(([k]) => k === "normal")?.[2]),
     bar,
     body,
     el("p", { className: "muted small", textContent:
-      `From ${build.boards} final boards where this champion held items. S to D ranks each ` +
-      `list by Change once an entry has ${FEW} games: how much better the champion places with ` +
-      "it than usual, so below zero is better. Full builds usually belong to boards that " +
-      "lasted longer, so sets are only ranked against other sets." }),
+      `From ${build.boards} final boards where this champion held items. Tiers come from Change ` +
+      `once an entry has ${FEW} games: how much better the champion places with it than usual, ` +
+      "so below zero is better. Several entries can share a tier, and small samples count for " +
+      "less. Full builds usually belong to boards that lasted longer, so sets are only ranked " +
+      "against other sets." }),
   ].filter(Boolean);
 }
 
