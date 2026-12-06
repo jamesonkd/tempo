@@ -101,7 +101,7 @@ async function render() {
         : page === "play" ? playPage({ ...context, id: argument })
         : page === "me" ? mine
         : page === "tiers" ? tierPage({ ...context, tab: argument })
-        : page === "builds" ? buildsPage({ ...context, id: argument, extra })
+        : page === "builds" ? buildsPage({ ...context, id: argument, extra, origin })
         : compList({ ...context, base: "#/comp/" })));
   } catch (error) {
     console.error(error);
@@ -116,11 +116,16 @@ async function render() {
 
 // Going back to a page returns you to where you were on it.
 history.scrollRestoration = "manual";
+// The comp or Play view a builds page was opened from, so there is a way straight back to it.
+let origin = null;
 const trail = [];  // {page, scroll} for the pages behind this one
 const pageOf = (url) => new URL(url).hash || "#/";
 
 window.addEventListener("hashchange", async (event) => {
   const here = pageOf(event.newURL);
+  const left = pageOf(event.oldURL);
+  if (/^#\/(comp|play)\//.test(left)) origin = left;
+  else if (!(left.startsWith("#/builds") && here.startsWith("#/builds"))) origin = null;
   const back = trail.at(-1)?.page === here ? trail.pop() : null;
   if (!back) trail.push({ page: pageOf(event.oldURL), scroll: window.scrollY });
   window.scrollTo(0, 0);

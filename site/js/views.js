@@ -4,6 +4,7 @@ import {
   FEW_COMP_BOARDS, STYLES, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
   playstyle, plainText, tierLetter,
 } from "./data.js";
+import { unlockOf } from "./unlocks.js";
 
 export function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -25,8 +26,54 @@ export function tile(table, id, className = "") {
     image.onerror = () => image.remove();
     box.append(image);
   }
+  // Champions that start locked get a faint padlock; clicking it says how to unlock them.
+  const how = table?.[id]?.cost != null && !className.includes("small") ? unlockOf(id, name) : null;
+  if (how) {
+    box.append(el("button", { type: "button", className: "lock", ariaLabel: `How to unlock ${name}`,
+      innerHTML: LOCK }));
+    box.dataset.unlock = how;
+    box.dataset.unlockName = name;
+  }
   return box;
 }
+
+const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v4a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7H5Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"/></svg>';
+
+// One popover for every padlock on the page.
+let unlockCard = null;
+function closeUnlock() { unlockCard?.remove(); unlockCard = null; document.body.classList.remove("unlock-open"); }
+// Pressing the padlock must not also focus the champion, which would open its item card on top.
+document.addEventListener("pointerdown", (event) => {
+  if (event.target.closest?.(".tile .lock")) event.preventDefault();
+}, true);
+document.addEventListener("click", (event) => {
+  const lock = event.target.closest?.(".tile .lock");
+  if (!lock) {
+    if (unlockCard && !unlockCard.contains(event.target)) closeUnlock();
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const holder = lock.closest(".tile");
+  const reopen = unlockCard?.dataset.for === holder.dataset.unlockName && unlockCard.dataset.at === String(holder.offsetLeft);
+  closeUnlock();
+  if (reopen) return;
+  unlockCard = el("div", { className: "unlock-card", role: "dialog", ariaLabel: "How to unlock" },
+    el("b", { textContent: `Unlock ${holder.dataset.unlockName}` }),
+    el("p", { textContent: holder.dataset.unlock }),
+    el("small", { textContent: "Patch 19.1" }));
+  unlockCard.dataset.for = holder.dataset.unlockName;
+  unlockCard.dataset.at = String(holder.offsetLeft);
+  document.body.append(unlockCard);
+  document.body.classList.add("unlock-open");
+  const box = holder.getBoundingClientRect();
+  const width = unlockCard.offsetWidth;
+  const left = Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2));
+  unlockCard.style.left = `${left + scrollX}px`;
+  const below = box.bottom + 8 + unlockCard.offsetHeight < innerHeight;
+  unlockCard.style.top = `${(below ? box.bottom + 8 : box.top - unlockCard.offsetHeight - 8) + scrollY}px`;
+}, true);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeUnlock(); });
 
 // Grey shapes shown while a page's files load, shaped like the page that is coming.
 export function skeleton(page) {
@@ -152,7 +199,7 @@ const SORTS = {
   pick: ["Pick rate", (a, b) => b.boards - a.boards],
 };
 // Remembered while moving between pages.
-const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "" };
+const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "", page: 0 };
 
 function compRow({ comp, letter, label, stats, before, game, base }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
@@ -193,6 +240,8 @@ function compRow({ comp, letter, label, stats, before, game, base }) {
         el("dd", { textContent: value, className: tone ?? "" })))));
 }
 
+const PAGE = 15;
+
 export function compList({ stats, before, game, base }) {
   if (!stats.comps.length) return [note("Not enough games yet to group comps.")];
   const labels = compLabels(stats.comps, game);
@@ -216,7 +265,9 @@ export function compList({ stats, before, game, base }) {
   const carried = (comp) => listState.champs.filter((id) => sameChamp(comp.carry, id)).length;
   const list = el("ol", { className: "comps" });
   const count = el("p", { className: "muted small" });
-  const draw = () => {
+  const pager = el("nav", { className: "pager", ariaLabel: "Pages of comps" });
+  const draw = (keepPage = false) => {
+    if (!keepPage) listState.page = 0;
     const term = listState.search.trim().toLowerCase();
     const matches = ({ comp, label, level, style }) =>
       (!listState.difficulty || level === listState.difficulty) &&
@@ -232,11 +283,39 @@ export function compList({ stats, before, game, base }) {
         SORTS[listState.sort][1](a.comp, b.comp));
     count.textContent = `${rows.length} of ${graded.length} comps`;
     drawChips();
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+    listState.page = Math.min(listState.page, pages - 1);
+    const shown = rows.slice(listState.page * PAGE, (listState.page + 1) * PAGE);
+    drawPager(pages, rows.length);
     list.replaceChildren(...(rows.length
-      ? rows.map((row) => compRow({ ...row, stats, before, game, base }))
+      ? shown.map((row) => compRow({ ...row, stats, before, game, base }))
       : [el("li", { className: "card muted", textContent: listState.champs.length > 1
           ? "No comp plays all of those champions together. Remove one to see more."
           : "No comps match those filters." })]));
+  };
+  const go = (page) => {
+    listState.page = page;
+    draw(true);
+    document.getElementById("view").scrollIntoView({ block: "start" });
+  };
+  const drawPager = (pages, total) => {
+    pager.hidden = pages < 2;
+    if (pages < 2) return;
+    const at = listState.page;
+    // First, last and the pages around this one, with a gap marked by an ellipsis.
+    const numbers = [...new Set([0, at - 1, at, at + 1, pages - 1])].filter((n) => n >= 0 && n < pages)
+      .sort((a, b) => a - b);
+    const buttons = [];
+    numbers.forEach((n, i) => {
+      if (i && n - numbers[i - 1] > 1) buttons.push(el("span", { className: "gap", textContent: "…" }));
+      buttons.push(el("button", { type: "button", textContent: String(n + 1), ariaCurrent: n === at ? "page" : null,
+        className: n === at ? "current" : "", onclick: () => go(n) }));
+    });
+    pager.replaceChildren(
+      el("button", { type: "button", textContent: "‹ Prev", disabled: at === 0, onclick: () => go(at - 1) }),
+      ...buttons,
+      el("button", { type: "button", textContent: "Next ›", disabled: at === pages - 1, onclick: () => go(at + 1) }),
+      el("small", { className: "muted", textContent: `${at * PAGE + 1}–${Math.min(total, (at + 1) * PAGE)} of ${total}` }));
   };
   // Champions that show up in these comps, to pick from while typing.
   const inComps = new Set(stats.comps.flatMap((c) => c.units.map((u) => u.id)));
@@ -300,6 +379,7 @@ export function compList({ stats, before, game, base }) {
     chips,
     count,
     list,
+    pager,
   ];
 }
 
@@ -376,5 +456,9 @@ export function guidePage({ game }) {
       el("div", { className: "card" },
         chip(game.items, id),
         el("div", { className: "chip" }, ...item.recipe.map((part) => tile(game.items, part, "medium")))))),
+    el("p", { className: "muted small legal", textContent:
+      "Tempo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or " +
+      "anyone officially involved in producing or managing Riot Games properties. Riot Games and all " +
+      "associated properties are trademarks or registered trademarks of Riot Games, Inc." }),
   ];
 }

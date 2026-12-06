@@ -2,7 +2,7 @@
 // "#/builds" lists champions, "#/builds/<champion>" is one champion, "#/builds/items" lists
 // items and "#/builds/item/<item>" is one item.
 import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf, tierLetter } from "./data.js";
-import { el, note, tile, unitFigure } from "./views.js";
+import { compTitle, el, note, tile, unitFigure } from "./views.js";
 
 const FEW = 20;  // below this many games an average swings a lot, so it is marked
 const SORTS = {
@@ -311,7 +311,21 @@ function championPage({ stats, game, id }) {
   ].filter(Boolean);
 }
 
-export function buildsPage({ stats, game, id, extra }) {
+// A link back to the comp (or its Play view) this page was opened from.
+function backToComp(origin, stats, game) {
+  const [, kind, compId] = origin?.match(/^#\/(comp|play)\/([^/]+)/) ?? [];
+  const comp = stats.comps?.find((c) => c.id === compId);
+  if (!comp) return null;
+  return el("a", { href: origin, className: "back-comp",
+    textContent: `← Back to ${kind === "play" ? "Play view: " : ""}${compTitle(comp, game)}` });
+}
+
+export function buildsPage({ stats, game, id, extra, origin }) {
+  const page = pageContent({ stats, game, id, extra });
+  return [backToComp(origin, stats, game), ...page].filter(Boolean);
+}
+
+function pageContent({ stats, game, id, extra }) {
   if (!stats.builds) {
     return [el("h1", { textContent: "Item builds" }),
       note("Item builds appear after the next collector run.")];

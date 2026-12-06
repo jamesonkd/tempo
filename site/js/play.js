@@ -1,7 +1,7 @@
 // Play view: one comp on one clean screen, to keep open beside a game. It shows the same fixed
 // information as the comp page and never reads anything from the game.
 import {
-  augmentPanel, board, carouselParts, guidesFor, layout, synergies, typicalPlan,
+  augmentPanel, board, carouselParts, guidesFor, layout, lockedUnits, synergies, typicalPlan,
 } from "./comp.js";
 import { compLabels, itemsFor, nameIn, playstyle } from "./data.js";
 import { listGuides, myId } from "./guides.js";
@@ -50,6 +50,7 @@ export function playPage({ stats, game, id }) {
         style ? el("span", { className: "style-tag", textContent: style }) : null,
         back),
       synergies(comp, game),
+      lockedUnits(comp, game),
       el("div", { className: "play-main" },
         el("section", { className: "card panel play-board" },
           board({ comp, stats, game, positions: layout(comp, game, guide?.board) })),

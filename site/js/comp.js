@@ -5,6 +5,7 @@ import {
 } from "./data.js";
 import { listGuides, myId, saveGuide } from "./guides.js";
 import { TIERS } from "./tiers.js";
+import { unlockOf } from "./unlocks.js";
 import {
   builtUnits, byCost, championLink, chip, compTitle, difficultyMark, el, itemLink, note, statBlock,
   synergyBadge, tile, trend, unitFigure,
@@ -449,6 +450,27 @@ export function synergies(comp, game) {
           textContent: "Synergies appear after the next collector run." }));
 }
 
+// Champions in this comp that start locked, and how to unlock each: shown up front, no clicking.
+export function lockedUnits(comp, game) {
+  const seen = new Set();
+  const rows = comp.units.filter((u) => {
+    const name = nameIn(game?.champions, u.id);
+    if (!unlockOf(u.id, name) || seen.has(u.id)) return false;
+    seen.add(u.id);
+    return true;
+  });
+  if (!rows.length) return null;
+  return el("div", { className: "card unlocks" },
+    el("h3", { textContent: "Champions to unlock" }),
+    el("ul", {}, ...rows.map((u) => {
+      const name = nameIn(game?.champions, u.id);
+      return el("li", {}, tile(game?.champions, u.id, `medium cost-${costOf(game, u.id)}`),
+        el("div", {}, el("b", { textContent: name }),
+          el("span", { textContent: unlockOf(u.id, name) })));
+    })),
+    el("small", { className: "muted", textContent: "Patch 19.1" }));
+}
+
 export function compPage({ stats, before, game, id }) {
   const back = el("a", { href: "#/", textContent: "← All comps" });
   const comp = stats.comps.find((c) => c.id === id);
@@ -463,6 +485,7 @@ export function compPage({ stats, before, game, id }) {
       difficultyMark(comp, game), trend(comp, before)),
     el("div", { className: "card" }, statBlock(comp)),
     synergies(comp, game),
+    lockedUnits(comp, game),
     guideArea({ comp, stats, game }),
     el("h2", { textContent: "Items on top-4 boards" }),
     built.length
