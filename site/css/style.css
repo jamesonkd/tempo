@@ -675,3 +675,36 @@ svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
 .version-line .muted { margin-left: auto; }
 
 .share-toggle { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 12px; color: var(--muted, #aab); font-size: .9rem; cursor: pointer; }
+
+/* Signed-out welcome: a honeycomb of the site's pages around the logo. */
+body[data-welcome] header { display: none; }
+.welcome { --w: 92px; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 7vh 0 4vh; text-align: center; }
+.comb { position: relative; width: calc(var(--w) * 3.2); height: calc(var(--w) * 1.1547 * 2.55); margin-bottom: 8px; }
+.hx { position: absolute; left: 50%; top: 50%; width: var(--w); height: calc(var(--w) * 1.1547);
+  display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--accent);
+  clip-path: var(--hex); background: linear-gradient(150deg, rgba(255, 255, 255, .6), rgba(167, 139, 250, .2) 55%, rgba(96, 165, 250, .4));
+  translate: calc(-50% + var(--x) * var(--w) * .5) calc(-50% + var(--y) * var(--w) * .8660); }
+.hx::before { content: ""; position: absolute; inset: 1.5px; clip-path: var(--hex); background: linear-gradient(160deg, rgba(40, 30, 74, .92), rgba(20, 16, 40, .94)); }
+.hx > * { position: relative; }
+.hx svg { width: 26px; height: 26px; fill: currentColor; fill-opacity: .18; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hx b { font-size: 10.5px; font-weight: 500; color: var(--muted); letter-spacing: .02em; }
+.hx.center { filter: drop-shadow(0 0 18px rgba(167, 139, 250, .65)); }
+.hx.center::before { background: linear-gradient(160deg, rgba(74, 52, 140, .95), rgba(30, 22, 62, .96)); }
+.wordmark { font-family: "Chakra Petch", Outfit, sans-serif; font-size: clamp(44px, 9vw, 72px); font-weight: 700; letter-spacing: .3em; padding-left: .3em;
+  background: linear-gradient(100deg, #fff 10%, #c4b5fd 50%, #7dd3fc 95%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tagline { max-width: 30ch; color: var(--muted); font-size: 17px; }
+.google { display: inline-flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 26px 0 18px; border: 0; border-radius: 999px;
+  background: #fff; color: #1f1f2e; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 8px 30px rgba(139, 92, 246, .45), 0 0 0 1px rgba(255, 255, 255, .6); transition: transform .15s, box-shadow .15s; }
+.google:hover { transform: translateY(-2px); box-shadow: 0 12px 38px rgba(139, 92, 246, .6), 0 0 0 1px #fff; }
+.google svg { width: 24px; height: 24px; }
+.welcome .small { max-width: 38ch; }
+.hx { transition: filter .2s; }
+.hx:not(.center):hover { filter: brightness(1.35); }
+@media (prefers-reduced-motion: no-preference) {
+  .hx { animation: pop .5s calc(var(--i) * .07s) backwards; }
+  .welcome > :not(.comb) { animation: rise .6s .4s backwards; }
+  .welcome .tagline { animation-delay: .5s; }
+  .welcome .google { animation-delay: .6s; }
+}
+@media (max-width: 480px) { .welcome { --w: 80px; } }

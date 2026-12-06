@@ -11,6 +11,8 @@ function showStatus(message) {
 }
 
 function showSignedOut() {
+  $("welcome").hidden = false;
+  document.body.dataset.welcome = "";
   $("who").textContent = "";
   $("avatar").hidden = true;
   $("sign-in").hidden = false;
@@ -42,14 +44,17 @@ async function start() {
       showStatus(`Sign-in failed (${error.code ?? error.message}).`);
     }
   });
+  $("welcome-sign-in").addEventListener("click", () => $("sign-in").click());
   $("sign-out").addEventListener("click", () => auth.signOut(session));
 
   auth.onAuthStateChanged(session, async (user) => {
     if (!user) {
       showSignedOut();
-      showStatus("Sign in to continue.");
+      showStatus("");
       return;
     }
+    $("welcome").hidden = true;
+    delete document.body.dataset.welcome;
     $("sign-in").hidden = true;
     $("sign-out").hidden = false;
     hideSite();
