@@ -540,9 +540,16 @@ class PlayerPoolTests(unittest.TestCase):
     class Riot(FakeRiot):
         region = "americas"
 
-        def __init__(self, ids, others=()):
+        def __init__(self, ids, others=(), tiers=None):
             super().__init__(ids)
-            self.others, self.asked = others, []
+            self.others, self.asked, self.tiers, self.looked_up = others, [], tiers or {}, []
+
+        def ranked_entry(self, puuid):
+            self.looked_up.append(puuid)
+            tier = self.tiers.get(puuid, "MASTER")
+            if tier is None:
+                raise RiotError("not found", 404)
+            return {"tier": tier}
 
         def match_ids(self, puuid, start_time):
             self.asked.append((puuid, start_time))
@@ -601,3 +608,30 @@ class PlayerPoolTests(unittest.TestCase):
             self.assertEqual(store.load_players(path), {})
             store.save_players(path, {"a": {"q": 1}})
             self.assertEqual(store.load_players(path), {"a": {"q": 1}})
+
+    def test_an_opponents_real_rank_replaces_the_guess(self):
+        players = {"opp": {"t": "master", "r": "americas", "q": 0, "f": 1, "v": 0}}
+        riot = self.Riot(["NA1_1"], tiers={"opp": "DIAMOND"})
+        records = {}
+        collect.crawl(riot, records, 10**9, clock=lambda: 0, now=lambda: 1_000_000,
+                      shuffle=lambda items: None, players=players)
+        self.assertEqual(players["opp"]["t"], "diamond")
+        self.assertIn("opp", riot.looked_up)
+
+    def test_players_below_the_sampled_ranks_or_unranked_are_set_aside(self):
+        players = {"gold": {"t": "master", "r": "americas", "q": 0, "f": 1, "v": 0},
+                   "none": {"t": "master", "r": "americas", "q": 0, "f": 1, "v": 0}}
+        riot = self.Riot(["NA1_1"], tiers={"gold": "GOLD", "none": None})
+        collect.crawl(riot, {}, 10**9, clock=lambda: 0, now=lambda: 1_000_000,
+                      shuffle=lambda items: None, players=players)
+        self.assertEqual((players["gold"]["t"], players["none"]["t"]), ("low", "low"))
+        asked = [p for p, _ in riot.asked]
+        self.assertNotIn("gold", asked)
+        self.assertNotIn("none", asked)
+
+    def test_a_looked_up_rank_is_trusted_for_a_week(self):
+        players = {"opp": {"t": "diamond", "r": "americas", "q": 0, "f": 1, "v": 999_000}}
+        riot = self.Riot([])
+        collect.crawl(riot, {}, 10**9, clock=lambda: 0, now=lambda: 1_000_000,
+                      shuffle=lambda items: None, players=players)
+        self.assertNotIn("opp", riot.looked_up)

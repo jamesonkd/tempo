@@ -34,6 +34,7 @@ LOOKBACK_SECONDS = 3 * 24 * 3600
 PLAYERS = ROOT / "data" / "players.json.gz"
 RECHECK_SECONDS = 3 * 3600   # a player asked about more recently than this has few new games
 OVERLAP_SECONDS = 3600       # ask from a little before the last check, in case of late-arriving games
+RANK_RECHECK_SECONDS = 7 * 24 * 3600  # how long a player's looked-up rank is trusted
 
 
 def log(message):
@@ -80,7 +81,7 @@ def players_to_ask(riot, players, shuffle, stamp):
     ladder = find_players(riot)
     for puuid, tier in ladder:
         known = players.setdefault(puuid, {"q": 0, "f": stamp})
-        known.update(t=tier, r=region)  # the ladder knows the rank best
+        known.update(t=tier, r=region, v=stamp)  # the ladder knows the rank best
     if not any(v.get("r") == region for v in players.values()):
         notes = "; ".join(getattr(riot, "ladder_notes", []))
         raise RiotError(f"the ladders returned no players ({notes})")
@@ -89,6 +90,25 @@ def players_to_ask(riot, players, shuffle, stamp):
     shuffle(pool)
     pool.sort(key=lambda p: players[p].get("q", 0))  # stable: never asked (0) first
     return pool
+
+
+def verified_tier(riot, known, puuid, stamp):
+    """A remembered player's real rank, looked up once a week.
+
+    Opponents are first filed under the rank of the game they turned up in, which is only a
+    guess. Anyone who is unranked or below the ranks we sample (platinum and up) is set aside.
+    """
+    if stamp - known.get("v", 0) < RANK_RECHECK_SECONDS:
+        return known.get("t")
+    try:
+        entry = riot.ranked_entry(puuid)
+    except RiotError as error:
+        if error.status != 404:
+            raise
+        entry = None
+    tier = (entry or {}).get("tier", "").lower()
+    known.update(t=tier if tier in TIERS else "low", v=stamp)
+    return known["t"]
 
 
 def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle,
@@ -115,6 +135,11 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
         if clock() >= deadline:
             break
         try:
+            if known is not None:
+                tier = verified_tier(riot, known, puuid, stamp)
+                if tier not in TIERS:
+                    failures = 0
+                    continue
             since = stamp - LOOKBACK_SECONDS
             if known and known.get("q"):
                 since = max(since, known["q"] - OVERLAP_SECONDS)
