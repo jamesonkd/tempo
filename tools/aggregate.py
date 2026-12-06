@@ -57,7 +57,36 @@ def cluster(boards):
         index, score = nearest(units_of(board), cores)
         if score >= SIMILARITY:
             final[index].append(board)
-    return [g for g in final if len(g) >= MIN_COMP_BOARDS]
+    return [part for g in final for part in split_by_trait(g)]
+
+
+def headline_trait(boards):
+    """The trait that gives a group of boards its name: the highest total of active tiers."""
+    traits = collections.Counter()
+    for board in boards:
+        for trait in board["traits"]:
+            traits[trait["id"]] += trait["tier"]
+    return max(sorted(traits), key=traits.get, default=None)
+
+
+def split_by_trait(boards, depth=0):
+    """Keep only boards that really run the trait the comp is named after.
+
+    A group of similar units can hold boards that never reached the headline trait (for example
+    Jhin without Classical). Those would drag the named comp's average down, so they are set
+    apart and grouped on their own, or left out of the comp list when there are too few.
+    """
+    if len(boards) < MIN_COMP_BOARDS:
+        return []
+    trait = headline_trait(boards)
+    if trait is None:
+        return [boards]
+    has = [b for b in boards if any(t["id"] == trait and t["tier"] > 0 for t in b["traits"])]
+    rest = [b for b in boards if not any(t["id"] == trait and t["tier"] > 0 for t in b["traits"])]
+    kept = [has] if len(has) >= MIN_COMP_BOARDS else []
+    if rest and depth < 3 and len(has) >= MIN_COMP_BOARDS:
+        kept += split_by_trait(rest, depth + 1)
+    return kept
 
 
 def placement_stats(placements):

@@ -196,6 +196,18 @@ export function difficulty(comp, game) {
 
 export const FEW_COMP_BOARDS = 40;  // below this, a comp's numbers are mostly luck
 
+// A comp's average pulled towards the middle by how few games it has: each comp counts as if it also
+// had PRIOR games at an average finish. A lucky comp with 40 boards can't then out-rank one
+// with 400 that does nearly as well. Used for ordering and tiers; the plain average is still shown.
+const PRIOR_BOARDS = 30;
+const MIDDLE_PLACE = 4.5;
+export const adjustedAverage = (comp) =>
+  (comp.boards * comp.average + PRIOR_BOARDS * MIDDLE_PLACE) / (comp.boards + PRIOR_BOARDS);
+
+// The 7-cost champions each need a quest, and boards that reach one were mostly winning already.
+export const sevenCosts = (comp, game) =>
+  comp.units.filter((u) => costOf(game, u.id) >= 7).map((u) => u.id);
+
 // Comps can share a trait and carry. Each of those gets a short "with ..." to tell it apart:
 // the champion the fewest of its namesakes also run. {compId: label}
 export function compLabels(comps, game) {

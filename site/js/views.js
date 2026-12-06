@@ -1,8 +1,8 @@
 // Builds each page's DOM. Text always goes in through textContent.
 import { wantedEmblem } from "./augments.js";
 import {
-  FEW_COMP_BOARDS, STYLES, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
-  playstyle, plainText, tierLetter,
+  FEW_COMP_BOARDS, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
+  playstyle, plainText, sevenCosts, tierLetter,
 } from "./data.js";
 import { unlockOf } from "./unlocks.js";
 
@@ -193,15 +193,15 @@ export function traitChips(game, comp) {
 }
 
 const SORTS = {
-  average: ["Average placement", (a, b) => a.average - b.average],
+  average: ["Average placement", (a, b) => adjustedAverage(a) - adjustedAverage(b)],
   top4: ["Top 4 rate", (a, b) => b.top4 - a.top4],
   win: ["Win rate", (a, b) => b.win - a.win],
   pick: ["Pick rate", (a, b) => b.boards - a.boards],
 };
 // Remembered while moving between pages.
-const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "", page: 0 };
+const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "", unlock: "", page: 0 };
 
-function compRow({ comp, letter, label, stats, before, game, base }) {
+function compRow({ comp, letter, label, needs = [], stats, before, game, base }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
   const numbers = [
     ["Avg", comp.average.toFixed(2), comp.average < 4.5 ? "better" : "worse"],
@@ -225,6 +225,9 @@ function compRow({ comp, letter, label, stats, before, game, base }) {
         difficultyMark(comp, game),
         playstyle(comp, game)
           ? el("span", { className: "style-tag", textContent: playstyle(comp, game) }) : null,
+        needs.length ? el("span", { className: "style-tag unlock-tag",
+          title: needs.map((id) => `${nameIn(game?.champions, id)}: ${unlockOf(id, nameIn(game?.champions, id)) ?? "needs a quest"}`).join(String.fromCharCode(10)),
+          textContent: "Needs 7-cost" }) : null,
         wantedEmblem(comp) ? el("span", { className: "style-tag",
           textContent: `Wants ${nameIn(game?.items, wantedEmblem(comp).id)}` }) : null,
         trend(comp, before)),
@@ -247,14 +250,21 @@ export function compList({ stats, before, game, base }) {
   const labels = compLabels(stats.comps, game);
   // Tiers come from average placement, whatever the list is sorted by. Comps with only a few
   // games get none and go last, so a lucky streak can't top the list.
+  // Averages are adjusted for how few games a comp has. Comps that need a 7-cost champion are
+  // tiered among themselves: reaching one usually means the game was already being won.
   const solid = stats.comps.filter((c) => c.boards >= FEW_COMP_BOARDS);
+  const pools = [solid.filter((c) => !sevenCosts(c, game).length),
+    solid.filter((c) => sevenCosts(c, game).length)]
+    .map((pool) => pool.sort((a, b) => adjustedAverage(a) - adjustedAverage(b)));
   const graded = stats.comps.map((comp) => {
-    const place = solid.indexOf(comp);
+    const pool = pools.find((p) => p.includes(comp));
+    const place = pool ? pool.indexOf(comp) : -1;
     return {
       comp,
-      letter: place < 0 ? "–" : tierLetter(place, solid.length),
+      letter: place < 0 ? "–" : tierLetter(place, pool.length),
       label: labels.get(comp.id),
       few: place < 0,
+      needs: sevenCosts(comp, game),
       level: game ? difficulty(comp, game).level : "",
       style: playstyle(comp, game) ?? "",
     };
@@ -269,9 +279,10 @@ export function compList({ stats, before, game, base }) {
   const draw = (keepPage = false) => {
     if (!keepPage) listState.page = 0;
     const term = listState.search.trim().toLowerCase();
-    const matches = ({ comp, label, level, style }) =>
+    const matches = ({ comp, label, level, style, needs }) =>
       (!listState.difficulty || level === listState.difficulty) &&
       (!listState.style || style === listState.style) &&
+      (!listState.unlock || (listState.unlock === "needs") === Boolean(needs.length)) &&
       listState.champs.every((id) => comp.units.some((u) => sameChamp(u.id, id))) &&
       (!term || [
         compTitle(comp, game), label ?? "",
@@ -280,8 +291,9 @@ export function compList({ stats, before, game, base }) {
       ].some((text) => text.toLowerCase().includes(term)));
     const rows = graded.filter(matches)
       .sort((a, b) => a.few - b.few || carried(b.comp) - carried(a.comp) ||
+        (listState.sort === "pick" ? 0 : Boolean(a.needs.length) - Boolean(b.needs.length)) ||
         SORTS[listState.sort][1](a.comp, b.comp));
-    count.textContent = `${rows.length} of ${graded.length} comps`;
+    count.textContent = `${rows.length} of ${graded.length} comps · tiers allow for comps with few games`;
     drawChips();
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
     listState.page = Math.min(listState.page, pages - 1);
@@ -370,6 +382,7 @@ export function compList({ stats, before, game, base }) {
     el("div", { className: "finder" }, search, suggest),
     picker("difficulty", "Difficulty",
       [["", "Any difficulty"], ...["Easy", "Medium", "Hard"].map((v) => [v, v])]),
+    picker("unlock", "7-cost champions", [["", "Any unlock"], ["none", "No 7-cost"], ["needs", "Needs 7-cost"]]),
     picker("style", "Comp type", [["", "Any comp type"],
       ...STYLES.filter((s) => graded.some((g) => g.style === s)).map((s) => [s, s])]),
     picker("sort", "Sort comps", Object.entries(SORTS).map(([key, [label]]) => [key, label])));
