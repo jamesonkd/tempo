@@ -3,6 +3,10 @@
 // plain one looks bad, the extras look great). Here the groups that share a carry, a trait and
 // most of their champions are put back together as one comp with its versions listed inside.
 const SAME = 0.4; // share of champions two groups need in common to be the same comp
+// The carry is the champion holding the most items, so one comp can be labelled with two
+// champions in different regions (Jhin in one, Thresh in another). With a different carry the
+// boards must be much closer to count as the same comp.
+const SAME_OTHER_CARRY = 0.7;
 
 const overlap = (a, b) => {
   let shared = 0;
@@ -54,8 +58,8 @@ export function groupFamilies(comps) {
   const families = [];
   for (const comp of [...comps].sort((a, b) => b.boards - a.boards)) {
     const ids = new Set(comp.units.map((u) => u.id));
-    const home = families.find((f) =>
-      f.base.carry === comp.carry && f.base.trait === comp.trait && overlap(f.ids, ids) >= SAME);
+    const home = families.find((f) => f.base.trait === comp.trait &&
+      overlap(f.ids, ids) >= (f.base.carry === comp.carry ? SAME : SAME_OTHER_CARRY));
     if (home) home.members.push(comp);
     else families.push({ base: comp, ids, members: [comp] });
   }
