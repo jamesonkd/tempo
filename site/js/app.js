@@ -1,6 +1,6 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { startSite, hideSite } from "./site.js";
-import { connectGuides, disconnectGuides } from "./guides.js";
+import { claimKey, connectGuides, disconnectGuides, ensureClaim } from "./guides.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const $ = (id) => document.getElementById(id);
@@ -70,6 +70,7 @@ async function start() {
       });
       showStatus("");
       connectGuides({ db, store, user });
+      await ensureClaim().catch((failure) => console.warn("Riot ID claim not made:", failure.code ?? failure.message));
       await startSite();
     } catch (error) {
       if (error.code === "permission-denied") {
@@ -90,13 +91,18 @@ async function start() {
       const error = $("join-error");
       error.hidden = true;
       try {
-        await store.setDoc(store.doc(db, "allowlist", user.email.toLowerCase()), {
-          riotId: $("join-riot").value.trim(),
-          invite: $("join-code").value.trim(),
-        });
+        const riotId = $("join-riot").value.trim();
+        if (riotId.includes("/")) throw Object.assign(new Error("slash"), { code: "permission-denied" });
+        // One write: the Riot ID is claimed for this account and the account joins. If someone
+        // already holds the ID, the claim is refused and so is the whole join.
+        const batch = store.writeBatch(db);
+        batch.set(store.doc(db, "claims", claimKey(riotId)), { uid: user.uid, riotId, shared: true });
+        batch.set(store.doc(db, "allowlist", user.email.toLowerCase()),
+          { riotId, invite: $("join-code").value.trim() });
+        await batch.commit();
       } catch (failure) {
         error.textContent = failure.code === "permission-denied"
-          ? "That didn't work. Check the invite code, and that the Riot ID looks like Name#TAG."
+          ? "That didn't work. Check the invite code, that the Riot ID looks like Name#TAG, and that nobody else has linked it already."
           : `Couldn't reach the database (${failure.code ?? failure.message}).`;
         error.hidden = false;
         return;

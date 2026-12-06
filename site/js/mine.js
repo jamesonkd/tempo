@@ -3,7 +3,7 @@
 // in one.
 import { compTitle, el, note, unitFigure } from "./views.js";
 import { compLabels, costOf, matchingComp, nameIn, percent } from "./data.js";
-import { listLpHistory, listMyGames } from "./guides.js";
+import { listLpHistory, listMyGames, listPlayers, setSharing } from "./guides.js";
 
 const QUEUES = { 1100: "Ranked", 1090: "Normal", 1130: "Hyper Roll", 1160: "Double Up" };
 const queueName = (queue) => QUEUES[queue] ?? "Other";
@@ -408,8 +408,11 @@ function gameRow(g, stats, game) {
 export async function minePage({ stats, game, set }) {
   let games;
   let lpHistory;
+  let roster;
   try {
-    [games, lpHistory] = await Promise.all([listMyGames(), listLpHistory()]);
+    roster = await listPlayers();
+    const ids = [roster.me, ...roster.others].filter(Boolean);
+    [games, lpHistory] = await Promise.all([listMyGames(ids), listLpHistory(ids)]);
   } catch (error) {
     console.error(error);
     return [el("h1", { textContent: "My games" }), note("Couldn't load your games. Try reloading.")];
@@ -424,9 +427,12 @@ export async function minePage({ stats, game, set }) {
         : "Nothing to show yet. Your allowlist document needs a riotId field holding your Riot ID, " +
           "and the Collect stats run needs that Riot ID and the Firebase key (see the README).")];
   }
-  // Whoever has the most games first: that is the one using this the most.
+  // You first, then whoever has the most games.
   const played = (p) => games.filter((g) => g.riotId === p).length;
-  if (!players.includes(state.player)) state.player = [...players].sort((a, b) => played(b) - played(a))[0];
+  if (!players.includes(state.player)) {
+    state.player = players.includes(roster.me) ? roster.me
+      : [...players].sort((a, b) => played(b) - played(a))[0];
+  }
   const body = el("div", { className: "mine-body" });
 
   const draw = () => {
@@ -480,9 +486,17 @@ export async function minePage({ stats, game, set }) {
   }
   draw();
   queuePicker.value = state.queue;
+  const sharing = roster.me ? el("label", { className: "share-toggle" },
+    el("input", { type: "checkbox", checked: roster.shared,
+      onchange: (event) => {
+        const box = event.target;
+        setSharing(box.checked).catch(() => { box.checked = !box.checked; });
+      } }),
+    " Let other members see my games") : null;
   return [
     el("div", { className: "list-head" }, el("h1", { textContent: "My games" }),
       el("div", { className: "filters" }, playerPicker, queuePicker)),
+    sharing,
     body,
   ];
 }

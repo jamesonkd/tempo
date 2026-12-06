@@ -38,8 +38,32 @@ service cloud.firestore {
         && request.resource.data.riotId is string
         && request.resource.data.riotId.size() >= 3 && request.resource.data.riotId.size() <= 40
         && request.resource.data.riotId.matches('.+#.+')
+        && !request.resource.data.riotId.matches('.*/.*')
         && request.resource.data.invite is string
-        && request.resource.data.invite == get(/databases/$(database)/documents/config/invite).data.code;
+        && request.resource.data.invite == get(/databases/$(database)/documents/config/invite).data.code
+        // The Riot ID must be claimed in the same write (see claims below), so it is theirs alone.
+        && getAfter(/databases/$(database)/documents/claims/$(request.resource.data.riotId.lower())).data.uid
+          == request.auth.uid;
+    }
+
+    // One document per Riot ID, named after it in lower case, so two accounts can never hold the
+    // same ID: a second create finds the document already there. `shared` says whether the other
+    // members may look at that person's games. Only the owner can change it.
+    match /claims/{key} {
+      allow read: if allowed() && (resource.data.shared == true || resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['uid', 'riotId', 'shared'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.shared is bool
+        && request.resource.data.riotId is string
+        && key == request.resource.data.riotId.lower()
+        && request.resource.data.riotId
+          == getAfter(/databases/$(database)/documents/allowlist/$(request.auth.token.email)).data.riotId;
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shared'])
+        && request.resource.data.shared is bool;
     }
 
     // Written only by the collector's service account, which bypasses these rules.
@@ -48,11 +72,15 @@ service cloud.firestore {
       return allowed() && resource.data.riotId
         == get(/databases/$(database)/documents/allowlist/$(request.auth.token.email)).data.riotId;
     }
+    // Or the person has chosen to share them with the other members.
+    function shared() {
+      return allowed() && get(/databases/$(database)/documents/claims/$(resource.data.riotId.lower())).data.shared == true;
+    }
     match /matches/{matchId} {
-      allow read: if mine();
+      allow read: if mine() || shared();
     }
     match /lpHistory/{entryId} {
-      allow read: if mine();
+      allow read: if mine() || shared();
     }
   }
 }

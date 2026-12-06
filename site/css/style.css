@@ -673,3 +673,5 @@ svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
 .versions summary { cursor: pointer; font-weight: 600; }
 .version-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0 0; }
 .version-line .muted { margin-left: auto; }
+
+.share-toggle { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 12px; color: var(--muted, #aab); font-size: .9rem; cursor: pointer; }

@@ -19,7 +19,10 @@ win rates or placement rankings (Riot's TFT policy).
    Create a collection `allowlist` for yourself. Add one document per person, with the
    **document ID set to their Google email in lowercase** and a field `riotId` (string) holding
    that person's Riot ID exactly as given to the collector, such as `Name#TAG`. My games shows each
-   person only the games and rank carrying their own `riotId`, so yours and a friend's stay separate.
+   person their own games and rank, plus those of members who chose to share theirs.
+   Each account's Riot ID is also claimed in a `claims` document named after the ID in lower case, so
+   two accounts can't hold the same ID. People who join through the form get both written together;
+   an ID you add by hand gets its claim the first time that account signs in.
 6. Project settings > Your apps: add a Web app, then copy `apiKey`, `authDomain`, `projectId`
    and `appId` into `site/js/firebase-config.js`.
 
@@ -83,8 +86,8 @@ Best comps, comp pages, tier lists, item builds and the set guide read the publi
 - **My games:** the collector saves each of our own recent games, and our rank, in Firestore
   (`tools/mygames.py`, `tools/lp.py`; private, never in this repository). The page shows match
   history, a rank graph, placement over time and comps played. It needs `RIOT_ID`,
-  `FIREBASE_SERVICE_ACCOUNT` and optionally `FRIEND_RIOT_ID`; the friend's games are then readable by
-  both of us, so ask first.
+  `FIREBASE_SERVICE_ACCOUNT` and optionally `FRIEND_RIOT_ID`. Every member can look at the other
+  members' games from the player picker unless that person turns off "Let other members see my games".
 - **Play view:** one comp on a clean screen for a tablet or second monitor (`site/js/play.js`).
 - **Champion traits:** until the game data lists them, `tools/traits.py` solves for them from final
   boards, and leaves a trait out when the boards don't clearly explain it.
