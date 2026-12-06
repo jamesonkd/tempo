@@ -5,7 +5,7 @@ import {
 } from "./data.js";
 import { listGuides, myId, saveGuide } from "./guides.js";
 import { TIERS } from "./tiers.js";
-import { unlockOf } from "./unlocks.js";
+import { UNLOCK_PATCH, unlockOf } from "./unlocks.js";
 import {
   builtUnits, byCost, championLink, chip, compTitle, difficultyMark, el, itemLink, note, statBlock,
   synergyBadge, tile, trend, unitFigure,
@@ -469,7 +469,7 @@ export function lockedUnits(comp, game) {
         el("div", {}, el("b", { textContent: name }),
           el("span", { textContent: unlockOf(u.id, name) })));
     })),
-    el("small", { className: "muted", textContent: "Patch 19.1" }));
+    el("small", { className: "muted", textContent: `Patch ${UNLOCK_PATCH}` }));
 }
 
 // The boards of one comp that ran different late units, collapsed so the page stays simple.

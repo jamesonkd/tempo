@@ -4,7 +4,7 @@ import {
   fewBoards, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
   playstyle, plainText, sevenCosts, tierLetter,
 } from "./data.js";
-import { unlockOf } from "./unlocks.js";
+import { UNLOCK_PATCH, unlockOf } from "./unlocks.js";
 
 export function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -61,7 +61,7 @@ document.addEventListener("click", (event) => {
   unlockCard = el("div", { className: "unlock-card", role: "dialog", ariaLabel: "How to unlock" },
     el("b", { textContent: `Unlock ${holder.dataset.unlockName}` }),
     el("p", { textContent: holder.dataset.unlock }),
-    el("small", { textContent: "Patch 19.1" }));
+    el("small", { textContent: `Patch ${UNLOCK_PATCH}` }));
   unlockCard.dataset.for = holder.dataset.unlockName;
   unlockCard.dataset.at = String(holder.offsetLeft);
   document.body.append(unlockCard);

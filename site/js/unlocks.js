@@ -1,3 +1,6 @@
+// The patch these conditions were last checked against. Change it with the list below.
+export const UNLOCK_PATCH = "19.1";
+
 // Champions that start locked in Set 19 and what unlocks each: the conditions for patch 19.1.
 const BY_NAME = {
   Kobuko: "Field a 2-star Ziggs holding 1 item in combat.",
