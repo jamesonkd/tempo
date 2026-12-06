@@ -2,6 +2,7 @@
 // "#/builds" lists champions, "#/builds/<champion>" is one champion, "#/builds/items" lists
 // items and "#/builds/item/<item>" is one item.
 import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf } from "./data.js";
+import { compatible, possible } from "./itemrules.js";
 import { compTitle, el, note, tile, unitFigure } from "./views.js";
 
 const FEW = 20;  // below this many games an average swings a lot, so it is marked
@@ -267,17 +268,17 @@ function itemPage({ stats, game, item: id }) {
 // are marked as small samples.
 function suggestedItems(game, rows) {
   const normal = rows.filter((r) => r.items.length === 1 && itemKind(r.items[0]) === "normal");
-  const judged = normal.filter((r) => r.letter).sort(byChange).slice(0, 3);
-  const rest = normal.filter((r) => !r.letter).sort((a, b) => b.boards - a.boards)
-    .slice(0, 3 - judged.length);
-  const best = [...judged, ...rest];
+  const judged = normal.filter((r) => r.letter).sort(byChange);
+  const rest = normal.filter((r) => !r.letter).sort((a, b) => b.boards - a.boards);
+  const order = [...judged, ...rest];
+  const best = compatible(order.map((r) => r.items[0])).map((id) => order.find((r) => r.items[0] === id));
   if (!best.length) return null;
   return el("div", { className: "card" },
     el("h3", { textContent: "Suggested items" }),
     el("div", { className: "build-items" }, ...best.map((r) => itemPicture(game, r.items[0], "medium"))),
     el("span", { className: "build-names",
       textContent: best.map((r) => `${nameIn(game?.items, r.items[0])} (${r.boards})`).join(" · ") }),
-    el("small", { className: "muted", textContent: rest.length
+    el("small", { className: "muted", textContent: best.some((r) => !r.letter)
       ? "Not enough games for an exact set. The best single items so far, and the most used where " +
         "there are too few games to judge. Numbers in brackets are games."
       : "Not enough games for an exact set. These single items did best on their own. " +
@@ -310,7 +311,7 @@ function championPage({ stats, game, id }) {
   // Each tab is graded on its own, against what this champion places anyway.
   const withChange = (rows) =>
     graded(rows.map((r) => ({ ...r, change: usual === null ? null : r.average - usual })));
-  const tabs = [["sets", "Three-item sets", withChange(build.sets)],
+  const tabs = [["sets", "Three-item sets", withChange(build.sets.filter((r) => possible(r.items)))],
     ...ITEM_KINDS.map(([kind, label]) => [kind, label, withChange(ofKind(kind))])];
   const body = el("div", {});
   const bar = el("div", { className: "tabs" });

@@ -117,6 +117,13 @@ def is_emblem(item):
     return "Emblem" in item  # one is still under a placeholder ID, TFT_Emblem_CHANGEME
 
 
+def held_items(unit):
+    """What a champion really holds. Thief's Gloves take every slot and the match data also lists
+    the random items they hold that round, which can't be built, so only the gloves count."""
+    gloves = [item for item in unit["items"] if "ThiefsGloves" in item]
+    return gloves[:1] or unit["items"]
+
+
 def is_finished(item):
     """False for the parts that items are built from."""
     return "Component" not in item
@@ -129,7 +136,7 @@ def comp_emblems(boards):
     for board in boards:
         seen = set()
         for unit in board["units"]:
-            for item in filter(is_emblem, unit["items"]):
+            for item in filter(is_emblem, held_items(unit)):
                 holders[item][unit["id"]] += 1
                 seen.add(item)
         for item in seen:
@@ -221,7 +228,7 @@ def unit_builds(boards):
     for board in boards:
         best = {}  # a board counts once per champion: the copy with the most items
         for unit in board["units"]:
-            items = sorted(filter(is_finished, unit["items"]))
+            items = sorted(filter(is_finished, held_items(unit)))
             if len(items) > len(best.get(unit["id"], [])):
                 best[unit["id"]] = items
         for unit, items in best.items():
@@ -251,8 +258,8 @@ def describe_comp(boards, colors=None):
     for board in boards:
         unit_counts.update(units_of(board))
         for unit in board["units"]:
-            item_counts[unit["id"]].update(filter(is_finished, unit["items"]))
-            if len(unit["items"]) >= 2:
+            item_counts[unit["id"]].update(filter(is_finished, held_items(unit)))
+            if len(held_items(unit)) >= 2:
                 holders[unit["id"]] += 1
         for trait in board["traits"]:
             traits[trait["id"]] += trait["tier"]
@@ -270,7 +277,7 @@ def describe_comp(boards, colors=None):
         levels[board["level"]] += 1
         three_star.update({u["id"] for u in board["units"] if u["stars"] >= 3})
         for unit in board["units"]:
-            high_items[unit["id"]].update(set(filter(is_finished, unit["items"])))
+            high_items[unit["id"]].update(set(filter(is_finished, held_items(unit))))
     return {
         "id": hashlib.sha1("|".join(sorted(core)).encode()).hexdigest()[:10],
         "carry": carry,
@@ -319,7 +326,7 @@ def summarize(matches):
         "early": len(matches) < EARLY_MATCHES,
         "comps": sorted((describe_comp(g, colors) for g in cluster(boards)), key=lambda c: c["average"]),
         "units": tier_list(boards, units_of),
-        "items": tier_list(boards, lambda b: {i for u in b["units"] for i in u["items"]}),
+        "items": tier_list(boards, lambda b: {i for u in b["units"] for i in held_items(u)}),
         "traits": tier_list(boards, lambda b: {t["id"] for t in b["traits"]}),
         "builds": unit_builds(boards),
         "traitStyles": style_counts(boards),

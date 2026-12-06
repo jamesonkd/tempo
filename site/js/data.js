@@ -1,4 +1,5 @@
 // Loading the collector's files, and small helpers for reading them.
+import { compatible, fits, possible } from "./itemrules.js";
 import { groupFamilies } from "./families.js";
 
 const cache = new Map();
@@ -63,9 +64,10 @@ export function usualItems(id, stats) {
   const build = stats.builds?.[id];
   if (!build) return [];
   const most = (rows) => [...rows].sort((a, b) => b.boards - a.boards);
-  const set = most(build.sets).find((r) => r.items.every((i) => itemKind(i) === "normal"));
-  return set ? set.items : most(build.items).map((r) => r.items[0])
-    .filter((i) => itemKind(i) === "normal").slice(0, 3);
+  const set = most(build.sets).find((r) => r.items.every((i) => itemKind(i) === "normal")
+    && possible(r.items));
+  return set ? set.items : compatible(most(build.items).map((r) => r.items[0])
+    .filter((i) => itemKind(i) === "normal"));
 }
 
 // Up to three finished items for a champion. An item from this comp counts only if enough of its
@@ -73,7 +75,7 @@ export function usualItems(id, stats) {
 export function itemsFor(unit, stats) {
   const enough = Math.max(5, 0.15 * (unit.highBoards ?? 0));
   const solid = (unit.topItems ?? []).filter((i) => i.boards >= enough && plannable(i.id));
-  const items = solid.slice(0, 3).map((i) => i.id);
+  const items = compatible(solid.map((i) => i.id));
   const own = items.length;
   // Without item builds yet, fall back on what the champion holds in any comp.
   const elsewhere = () => {
@@ -86,7 +88,7 @@ export function itemsFor(unit, stats) {
   if (own < 3) {
     const usual = usualItems(unit.id, stats);
     for (const id of [...usual, ...elsewhere()]) {
-      if (items.length < 3 && !items.includes(id)) items.push(id);
+      if (items.length < 3 && fits(items, id)) items.push(id);
     }
   }
   const from = own === items.length ? "In this comp"

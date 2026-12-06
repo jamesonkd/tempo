@@ -194,6 +194,12 @@ class BuildTests(unittest.TestCase):
         build = aggregate.unit_builds(boards)["A"]
         self.assertEqual([r["items"] for r in build["sets"]], [["R", "S", "T"]])
 
+    def test_thiefs_gloves_count_alone_not_with_the_random_items_they_hold(self):
+        boards = self.boards(6, 2, ["DA_ThiefsGloves", "Gargoyle", "Sunfire"])
+        build = aggregate.unit_builds(boards)["A"]
+        self.assertEqual([r["items"] for r in build["items"]], [["DA_ThiefsGloves"]])
+        self.assertEqual(build["sets"], [])
+
     def test_comp_emblems_show_share_and_usual_holder(self):
         boards = self.boards(3, 2, ["T_X_Emblem"]) + self.boards(7, 6, [])
         row = aggregate.comp_emblems(boards)[0]
