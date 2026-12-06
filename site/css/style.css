@@ -42,7 +42,9 @@ body {
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--glow), var(--bg); }
 a { color: var(--accent); }
 h1, h2, h3, p { margin: 0; }
-.glass, .card, .tier-row { background: var(--pane); border: 1px solid var(--line); box-shadow: var(--edge-light); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+.glass, .card, .tier-row { background: var(--pane); border: 1px solid var(--line); box-shadow: var(--edge-light); }
+/* No backdrop blur on cards: dozens of blurred layers made fast scrolling stutter. Only the header keeps it. */
+header.glass, nav.glass { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
 
 header, main, footer { width: min(100% - 32px, 1040px); margin-left: auto; margin-right: auto; }
 header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: max(14px, env(safe-area-inset-top)); padding: 8px 10px 8px 22px; border-radius: 999px; }
