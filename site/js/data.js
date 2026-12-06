@@ -170,4 +170,35 @@ export function difficulty(comp, game) {
   return { level, why: reasons.join(", ") || "cheap champions and no special pieces" };
 }
 
+export const FEW_COMP_BOARDS = 40;  // below this, a comp's numbers are mostly luck
+
+// Comps can share a trait and carry. Each of those gets a short "with ..." to tell it apart:
+// the champion the fewest of its namesakes also run. {compId: label}
+export function compLabels(comps, game) {
+  const groups = new Map();
+  for (const comp of comps) {
+    const key = `${comp.trait} ${comp.carry}`;
+    groups.set(key, [...(groups.get(key) ?? []), comp]);
+  }
+  const labels = new Map();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const used = new Set();
+    for (const comp of group) {
+      const rarity = (id) => group.filter((c) => c.units.some((u) => u.id === id)).length;
+      const names = comp.units.map((u) => u.id)
+        .filter((id) => id !== comp.carry && rarity(id) < group.length)
+        .sort((a, b) => rarity(a) - rarity(b) || costOf(game, b) - costOf(game, a))
+        .map((id) => nameIn(game?.champions, id));
+      const choices = [...names, ...names.flatMap((a, i) => names.slice(i + 1).map((b) => `${a}, ${b}`))];
+      let label = choices.map((c) => `with ${c}`).find((c) => !used.has(c));
+      label ??= `${comp.units.length} champions`;
+      for (let n = 2; used.has(label); n += 1) label = `version ${n}`;
+      used.add(label);
+      labels.set(comp.id, label);
+    }
+  }
+  return labels;
+}
+
 export const previousPatch = (patches, patch) => patches[patches.indexOf(patch) + 1] ?? null;

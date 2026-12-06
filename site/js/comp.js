@@ -1,12 +1,12 @@
 // One comp: its board, how to play it, items, and the guide we write ourselves.
 import { suggestByTier, wantedEmblem } from "./augments.js";
 import {
-  STYLES, costOf, itemsFor, matchingComp, nameIn, percent, playstyle, rerollTargets,
+  STYLES, compLabels, costOf, itemsFor, matchingComp, nameIn, percent, playstyle, rerollTargets,
 } from "./data.js";
 import { listGuides, myId, saveGuide } from "./guides.js";
 import { TIERS } from "./tiers.js";
 import {
-  builtUnits, byCost, chip, compTitle, difficultyMark, el, note, statBlock, tile,
+  builtUnits, byCost, championLink, chip, compTitle, difficultyMark, el, itemLink, note, statBlock, tile,
   trend, unitFigure,
 } from "./views.js";
 
@@ -54,15 +54,61 @@ function layout(comp, game, saved = {}) {
   return cells;
 }
 
-// The card that appears when a champion is hovered, focused or tapped.
-function itemCard(unit, stats, game, side) {
-  const { items, from } = itemsFor(unit, stats);
-  return el("span", { className: `item-card ${side}`, role: "tooltip" },
-    el("strong", { textContent: nameIn(game?.champions, unit.id) }),
-    el("small", { className: "muted", textContent: items.length ? from : "No item data yet." }),
-    ...items.map((i) => el("span", { className: "item-card-line" },
-      tile(game?.items, i, "small"), el("span", { textContent: nameIn(game?.items, i) }))));
+// A champion's traits: the game data's own once it has them, until then the ones the collector
+// worked out from final boards.
+function traitsOf(id, stats, game) {
+  const listed = game?.champions?.[id]?.traits ?? [];
+  if (!listed.length) return stats.championTraits?.[id] ?? [];
+  return Object.keys(game.traits).filter((t) => listed.includes(game.traits[t].name));
 }
+
+// The card that appears when a champion is hovered, focused or tapped: pictures only.
+function itemCard(unit, stats, game, side) {
+  const { items } = itemsFor(unit, stats);
+  const traits = traitsOf(unit.id, stats, game);
+  const picture = (table, id, className) => {
+    const node = tile(table, id, className);
+    node.setAttribute("aria-label", nameIn(table, id));
+    return node;
+  };
+  return el("span", { className: `item-card ${side}`, role: "tooltip" },
+    el("a", { className: "plain", href: `#/builds/${unit.id}`,
+      textContent: nameIn(game?.champions, unit.id) }),
+    traits.length ? el("span", { className: "item-card-row traits-row" },
+      ...traits.map((t) => picture(game?.traits, t, "small"))) : null,
+    items.length ? el("span", { className: "item-card-row" },
+      ...items.map((i) => itemLink(i, picture(game?.items, i, "medium")))) : null);
+}
+
+// With a mouse, hovering shows the card and clicking opens the champion's builds. By touch, a tap
+// shows the card and a second tap closes it; the card has the links.
+function attachCard(node, card, id) {
+  let pointer = "";
+  let wasOpen = false;
+  node.classList.add("hoverable");
+  node.tabIndex = 0;
+  node.onpointerdown = (event) => {
+    pointer = event.pointerType;
+    wasOpen = node.contains(document.activeElement);
+  };
+  node.onclick = (event) => {
+    if (event.target.closest("a")) return;
+    if (pointer === "mouse") location.hash = `#/builds/${id}`;
+    else if (wasOpen) document.activeElement.blur();
+    else node.focus();
+  };
+  node.onkeydown = (event) => {
+    if (event.key === "Enter" && event.target === node) location.hash = `#/builds/${id}`;
+    if (event.key === "Escape") document.activeElement.blur();
+  };
+  node.append(card);
+}
+
+// iPads keep a card open when you tap elsewhere unless we close it ourselves.
+document.addEventListener("pointerdown", (event) => {
+  const open = document.activeElement?.closest?.(".hoverable");
+  if (open && !open.contains(event.target)) document.activeElement.blur();
+});
 
 // The picture's own pop-up name would cover the card.
 const untitle = (node) => node.querySelectorAll("[title]").forEach((n) => n.removeAttribute("title"));
@@ -92,10 +138,8 @@ function board({ comp, stats, game, positions, onMove }) {
         untitle(slot);
         const row = Math.floor(cell / COLUMNS);
         const column = cell % COLUMNS;
-        slot.classList.add("hoverable");
-        slot.tabIndex = 0;
-        slot.append(itemCard(unit, stats, game,
-          `${row < 2 ? "below" : "above"} ${column < 2 ? "left" : column > 4 ? "right" : ""}`));
+        attachCard(slot, itemCard(unit, stats, game,
+          `${row < 2 ? "below" : "above"} ${column < 2 ? "left" : column > 4 ? "right" : ""}`), id);
       }
     }
     if (onMove) {
@@ -163,18 +207,16 @@ const paragraph = (text) => el("p", { className: "written", textContent: text })
 function rosterUnit(unit, stats, game) {
   const figure = unitFigure(game, unit.id, { caption: percent(unit.share) });
   untitle(figure);
-  figure.classList.add("hoverable");
-  figure.tabIndex = 0;
   const card = itemCard(unit, stats, game, "above");
   // Pull the card back in if it would run off the right of the screen.
-  figure.onpointerenter = figure.onfocus = () => {
+  figure.onpointerenter = figure.onfocusin = () => {
     card.style.marginLeft = "";
     requestAnimationFrame(() => {
       const over = card.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
       if (over > 0) card.style.marginLeft = `${-over}px`;
     });
   };
-  figure.append(card);
+  attachCard(figure, card, unit.id);
   return figure;
 }
 
@@ -218,7 +260,7 @@ function emblemPanel(comp, game) {
       `This comp often runs the ${nameIn(game?.items, wanted.id)}.` }) : null,
     comp.emblems.length
       ? el("ul", { className: "emblems" }, ...comp.emblems.slice(0, 4).map((e) => el("li", {},
-          tile(game?.items, e.id, "medium"),
+          itemLink(e.id, tile(game?.items, e.id, "medium")),
           el("div", {},
             el("strong", { textContent: nameIn(game?.items, e.id) }),
             el("small", { className: "muted", textContent:
@@ -398,7 +440,9 @@ function synergies(comp, game) {
     rows.length
       ? el("ul", {}, ...rows.map((t) => {
           const name = nameIn(game?.traits, t.id);
-          const tone = t.count === 1 ? "unique" : `level-${Math.min(t.tier, 4)}`;
+          // The game's own color once the collector has recorded it; until then, by level.
+          const tone = t.color ?? (t.count === 1 ? "unique"
+            : ["bronze", "silver", "gold", "prismatic"][Math.min(t.tier, 4) - 1]);
           const badge = el("li", { className: `synergy ${tone}`, title: `${t.count} ${name}` },
             tile(game?.traits, t.id, "small"),
             el("b", { textContent: t.count }),
@@ -414,9 +458,12 @@ export function compPage({ stats, before, game, id }) {
   const comp = stats.comps.find((c) => c.id === id);
   if (!comp) return [back, note("This comp isn't in the selected patch and rank.")];
   const built = builtUnits(comp);
+  const label = compLabels(stats.comps, game).get(comp.id);
   return [
     back,
-    el("h1", {}, compTitle(comp, game), difficultyMark(comp, game), trend(comp, before)),
+    el("h1", {}, compTitle(comp, game),
+      label ? el("span", { className: "variant", textContent: label }) : null,
+      difficultyMark(comp, game), trend(comp, before)),
     el("div", { className: "card" }, statBlock(comp)),
     synergies(comp, game),
     guideArea({ comp, stats, game }),
@@ -424,10 +471,10 @@ export function compPage({ stats, before, game, id }) {
     built.length
       ? el("div", { className: "grid" }, ...built.map((u) =>
           el("div", { className: "card" },
-            chip(game?.champions, u.id),
+            championLink(u.id, chip(game?.champions, u.id)),
             el("a", { href: `#/builds/${u.id}`, textContent: "All builds and emblems →" }),
             ...u.topItems.map((item) => el("div", { className: "item-line" },
-              chip(game?.items, item.id),
+              itemLink(item.id, chip(game?.items, item.id)),
               el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
       : note("No item data yet. It appears after the next collector run."),
   ];

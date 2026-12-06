@@ -1,4 +1,5 @@
 import datetime
+import itertools
 import json
 import sys
 import tempfile
@@ -12,6 +13,7 @@ import collect  # noqa: E402
 import gamedata  # noqa: E402
 import lp  # noqa: E402
 import store  # noqa: E402
+import traits  # noqa: E402
 from fetch_test_match import RiotError  # noqa: E402
 from riot import RateLimiter, Riot  # noqa: E402
 
@@ -207,6 +209,19 @@ class CompDetailTests(unittest.TestCase):
             [(r["id"], r["count"], r["share"]) for r in aggregate.comp_traits(boards)],
             [("Big", 4, 0.75), ("Solo", 1, 0.5)])
 
+    def test_trait_colors_follow_the_style_and_fill_in_older_records(self):
+        def board(style, count, total, trait="T"):
+            return {"traits": [{"id": trait, "count": count, "tier": 1, "style": style,
+                                "total": total}]}
+
+        old = {"traits": [{"id": "T", "count": 2, "tier": 1}]}
+        colors = aggregate.trait_colors(
+            [old, board(1, 2, 3), board(3, 6, 3), board(3, 1, 1, "Solo")])
+        self.assertEqual(colors, {("T", 2): "bronze", ("T", 6): "gold", ("Solo", 1): "unique"})
+        self.assertEqual(aggregate.comp_traits([old], colors)[0]["color"], "bronze")
+        self.assertEqual(aggregate.trait_colors([board(4, 6, 4), board(5, 8, 4)]),
+                         {("T", 6): "gold", ("T", 8): "prismatic"})
+
     def test_item_suggestions_skip_item_parts(self):
         boards = [{"placement": 1, "level": 8, "traits": [], "units": [
             {"id": "A", "stars": 2, "items": ["DA_Component_RecurveBow", "DA_Sword",
@@ -214,6 +229,33 @@ class CompDetailTests(unittest.TestCase):
         unit = aggregate.describe_comp(boards)["units"][0]
         self.assertEqual([i["id"] for i in unit["topItems"]], ["DA_Sword", "TFT_Emblem_CHANGEME"])
         self.assertNotIn("DA_Component_RecurveBow", unit["items"])
+
+
+class ChampionTraitTests(unittest.TestCase):
+    truth = {"A": {"Red"}, "B": {"Red", "Big"}, "C": {"Big"}, "D": {"Solo"}, "E": set()}
+
+    def boards(self):
+        need = {"Red": 2, "Big": 2, "Solo": 1}
+        boards = []
+        for lineup in itertools.combinations("ABCDE", 3):
+            counts = {t: sum(t in self.truth[c] for c in lineup) for t in need}
+            boards += [{"units": [{"id": c, "items": []} for c in lineup],
+                        "traits": [{"id": t, "count": n} for t, n in counts.items()
+                                   if n >= need[t]]}] * 20
+        return boards
+
+    def test_recovers_each_champions_traits_from_board_counts(self):
+        found = traits.champion_traits(self.boards())
+        self.assertEqual({c: set(found.get(c, [])) for c in self.truth}, self.truth)
+
+    def test_leaves_out_a_trait_it_cannot_explain(self):
+        boards = self.boards()
+        for number, board in enumerate(boards):
+            if number % 3 == 0:
+                board_traits = board["traits"] + [{"id": "Noise", "count": 2}]
+                boards[number] = {**board, "traits": board_traits}
+        found = traits.champion_traits(boards)
+        self.assertNotIn("Noise", {t for values in found.values() for t in values})
 
 
 class RejectionTests(unittest.TestCase):

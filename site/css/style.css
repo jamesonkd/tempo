@@ -238,16 +238,26 @@ textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: verti
 .augments li b { width: 12px; color: var(--muted); font: 500 12px var(--mono); }
 
 /* Recommended items on hover, focus or tap. */
-.hoverable { position: relative; cursor: help; }
-.hoverable:hover, .hoverable:focus { z-index: 5; outline: none; }
+.hoverable { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hoverable:focus-within { z-index: 5; outline: none; }
 .hoverable:focus-visible { filter: drop-shadow(0 0 8px var(--accent)); }
-.item-card { position: absolute; left: 50%; z-index: 6; display: none; flex-direction: column; gap: 4px; width: max-content; max-width: 210px; padding: 8px 10px; transform: translateX(-50%); background: #1b1b25; border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); font-size: 12px; text-align: left; pointer-events: none; }
+.item-card { position: absolute; left: 50%; z-index: 6; display: none; flex-direction: column; gap: 4px; width: max-content; max-width: 210px; cursor: default; align-items: center; padding: 6px 8px; transform: translateX(-50%); background: #1b1b25; border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); font-size: 12px; text-align: left; }
+/* Bridges the gap to the champion, so the mouse can move onto the card. */
+.item-card::before { content: ""; position: absolute; left: 0; right: 0; height: 8px; }
+.item-card.above::before { top: 100%; }
+.item-card.below::before { bottom: 100%; }
 .item-card.above { bottom: calc(100% + 4px); }
 .item-card.below { top: calc(100% + 4px); }
 .item-card.left { left: 0; transform: none; }
 .item-card.right { left: auto; right: 0; transform: none; }
-.item-card-line { display: flex; align-items: center; gap: 6px; }
-.hoverable:hover > .item-card, .hoverable:focus > .item-card { display: flex; }
+.item-card-row { display: flex; justify-content: center; gap: 4px; }
+.traits-row .tile.small { --size: 22px; }
+.hoverable:focus-within > .item-card { display: flex; }
+/* Hover only where there is a real pointer: touch screens would leave it stuck on. */
+@media (hover: hover) {
+  .hoverable:hover { z-index: 7; }
+  .hoverable:hover > .item-card { display: flex; }
+}
 .roster .item-card { left: 0; transform: none; }
 
 /* How hard a comp is to put together. */
@@ -262,16 +272,22 @@ textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: verti
 .synergies h3 { margin: 0; }
 .synergies p { margin: 0; }
 .synergies ul { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 0; padding: 0; list-style: none; }
-.synergy { --tone: #7a5544; display: grid; grid-template-columns: auto auto; justify-items: center; align-items: center; column-gap: 0; row-gap: 3px; }
-.synergy.level-2 { --tone: #5f7382; }
-.synergy.level-3 { --tone: #9a7a2c; }
-.synergy.level-4 { --tone: #7d5fb3; }
-.synergy.unique { --tone: #c8664a; }
+.synergy { --tone: #8a5a3c; --ink: #fff3dc; display: grid; grid-template-columns: auto auto; justify-items: center; align-items: center; column-gap: 0; row-gap: 3px; }
+.synergy.silver { --tone: #7f95a3; }
+.synergy.gold { --tone: #c29a2e; }
+.synergy.prismatic { --tone: linear-gradient(135deg, #8ef0e0, #b9a4ff 45%, #ffa8d8 75%, #ffe9a0); --ink: #1b1630; }
+.synergy.prismatic .tile.small img { filter: brightness(0) opacity(.8); }
+.synergy.unique { --tone: #d9663f; }
 .synergy .tile.small { --size: 36px; height: 40px; border-radius: 0; background: var(--tone); clip-path: var(--hex); }
 .synergy .tile.small::before { display: none; }
 .synergy .tile.small img { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); border-radius: 0; object-fit: contain; }
-.synergy b { min-width: 24px; margin-left: -4px; padding: 3px 8px 3px 8px; background: var(--tone); border-radius: 0 6px 6px 0; color: #fff3dc; font: 500 15px var(--mono); }
+.synergy b { min-width: 24px; margin-left: -4px; padding: 3px 8px 3px 8px; background: var(--tone); border-radius: 0 6px 6px 0; color: var(--ink); font: 500 15px var(--mono); }
 .synergy > span:last-child { grid-column: 1 / -1; max-width: 76px; overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Comp list. */
+a.plain { color: inherit; text-decoration: none; }
+.variant { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.badge:not([class*="tier-S"], [class*="tier-A"], [class*="tier-B"], [class*="tier-C"], [class*="tier-D"]) { background: #3a3a46; color: var(--muted); }
 
 /* Item builds. */
 .picker a, .tier-row .units a { color: inherit; text-decoration: none; }

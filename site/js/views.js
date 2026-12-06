@@ -1,7 +1,8 @@
 // Builds each page's DOM. Text always goes in through textContent.
 import { wantedEmblem } from "./augments.js";
 import {
-  costOf, difficulty, itemsFor, matchingComp, nameIn, percent, playstyle, plainText, tierLetter,
+  FEW_COMP_BOARDS, STYLES, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
+  playstyle, plainText, tierLetter,
 } from "./data.js";
 
 export function el(tag, props = {}, ...children) {
@@ -26,6 +27,12 @@ export function tile(table, id, className = "") {
   }
   return box;
 }
+
+// Wraps a picture or name so that clicking it opens the item builds for it.
+export const championLink = (id, node) =>
+  el("a", { href: `#/builds/${id}`, className: "plain" }, node);
+export const itemLink = (id, node) =>
+  el("a", { href: `#/builds/item/${id}`, className: "plain" }, node);
 
 export function unitFigure(game, id, { items = [], large = false, caption } = {}) {
   const size = large ? "large" : "";
@@ -115,9 +122,9 @@ const SORTS = {
   pick: ["Pick rate", (a, b) => b.boards - a.boards],
 };
 // Remembered while moving between pages.
-const listState = { search: "", sort: "average" };
+const listState = { search: "", sort: "average", difficulty: "", style: "" };
 
-function compRow({ comp, letter, stats, before, game, base }) {
+function compRow({ comp, letter, label, stats, before, game, base }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
   const numbers = [
     ["Avg", comp.average.toFixed(2), comp.average < 4.5 ? "better" : "worse"],
@@ -135,6 +142,9 @@ function compRow({ comp, letter, stats, before, game, base }) {
     el("div", { className: "body" },
       el("div", { className: "title" },
         el("h3", {}, el("a", { href: `${base}${comp.id}`, textContent: compTitle(comp, game) })),
+        label ? el("span", { className: "variant", textContent: label }) : null,
+        comp.boards < FEW_COMP_BOARDS
+          ? el("span", { className: "variant", textContent: "· few games" }) : null,
         difficultyMark(comp, game),
         playstyle(comp, game)
           ? el("span", { className: "style-tag", textContent: playstyle(comp, game) }) : null,
@@ -143,9 +153,9 @@ function compRow({ comp, letter, stats, before, game, base }) {
         trend(comp, before)),
       traitChips(game, comp),
       el("div", { className: "units" }, ...byCost(game, comp.units).map((u) =>
-        unitFigure(game, u.id, {
+        championLink(u.id, unitFigure(game, u.id, {
           items: built.has(u.id) ? itemsFor(u, stats).items : [],
-        })))),
+        }))))),
     el("dl", { className: "stats" }, ...numbers.map(([label, value, tone]) =>
       el("div", {}, el("dt", { textContent: label }),
         el("dd", { textContent: value, className: tone ?? "" })))));
@@ -153,34 +163,62 @@ function compRow({ comp, letter, stats, before, game, base }) {
 
 export function compList({ stats, before, game, base }) {
   if (!stats.comps.length) return [note("Not enough games yet to group comps.")];
-  // Tiers come from average placement, whatever the list is sorted by.
-  const graded = stats.comps.map((comp, i) => ({ comp, letter: tierLetter(i, stats.comps.length) }));
+  const labels = compLabels(stats.comps, game);
+  // Tiers come from average placement, whatever the list is sorted by. Comps with only a few
+  // games get none and go last, so a lucky streak can't top the list.
+  const solid = stats.comps.filter((c) => c.boards >= FEW_COMP_BOARDS);
+  const graded = stats.comps.map((comp) => {
+    const place = solid.indexOf(comp);
+    return {
+      comp,
+      letter: place < 0 ? "–" : tierLetter(place, solid.length),
+      label: labels.get(comp.id),
+      few: place < 0,
+      level: game ? difficulty(comp, game).level : "",
+      style: playstyle(comp, game) ?? "",
+    };
+  });
   const list = el("ol", { className: "comps" });
+  const count = el("p", { className: "muted small" });
   const draw = () => {
     const term = listState.search.trim().toLowerCase();
-    const matches = ({ comp }) => !term || [
-      compTitle(comp, game),
-      ...comp.units.flatMap((u) => [nameIn(game?.champions, u.id),
-        ...(game?.champions?.[u.id]?.traits ?? [])]),
-    ].some((text) => text.toLowerCase().includes(term));
+    const matches = ({ comp, label, level, style }) =>
+      (!listState.difficulty || level === listState.difficulty) &&
+      (!listState.style || style === listState.style) &&
+      (!term || [
+        compTitle(comp, game), label ?? "",
+        ...comp.units.flatMap((u) => [nameIn(game?.champions, u.id),
+          ...(game?.champions?.[u.id]?.traits ?? [])]),
+      ].some((text) => text.toLowerCase().includes(term)));
     const rows = graded.filter(matches)
-      .sort((a, b) => SORTS[listState.sort][1](a.comp, b.comp));
+      .sort((a, b) => a.few - b.few || SORTS[listState.sort][1](a.comp, b.comp));
+    count.textContent = `${rows.length} of ${graded.length} comps`;
     list.replaceChildren(...(rows.length
       ? rows.map((row) => compRow({ ...row, stats, before, game, base }))
-      : [el("li", { className: "card muted", textContent: "No comps match that search." })]));
+      : [el("li", { className: "card muted", textContent: "No comps match those filters." })]));
   };
   const search = el("input", { type: "search", value: listState.search,
     placeholder: "Search champion or trait", ariaLabel: "Search comps" });
   search.oninput = () => { listState.search = search.value; draw(); };
-  const sort = el("select", { ariaLabel: "Sort comps" },
-    ...Object.entries(SORTS).map(([key, [label]]) => new Option(label, key)));
-  sort.value = listState.sort;
-  sort.onchange = () => { listState.sort = sort.value; draw(); };
+  const picker = (key, label, options) => {
+    const select = el("select", { ariaLabel: label },
+      ...options.map(([value, text]) => new Option(text, value)));
+    if (!options.some(([value]) => value === listState[key])) listState[key] = options[0][0];
+    select.value = listState[key];
+    select.onchange = () => { listState[key] = select.value; draw(); };
+    return select;
+  };
+  const filters = el("div", { className: "filters" },
+    search,
+    picker("difficulty", "Difficulty",
+      [["", "Any difficulty"], ...["Easy", "Medium", "Hard"].map((v) => [v, v])]),
+    picker("style", "Comp type", [["", "Any comp type"],
+      ...STYLES.filter((s) => graded.some((g) => g.style === s)).map((s) => [s, s])]),
+    picker("sort", "Sort comps", Object.entries(SORTS).map(([key, [label]]) => [key, label])));
   draw();
   return [
-    el("div", { className: "list-head" },
-      el("h1", { textContent: "Best comps" }),
-      el("div", { className: "filters" }, search, sort)),
+    el("div", { className: "list-head" }, el("h1", { textContent: "Best comps" }), filters),
+    count,
     list,
   ];
 }
@@ -207,8 +245,8 @@ export function tierPage({ stats, game, tab }) {
             el("span", { className: "score", textContent: row.average.toFixed(2) }));
           figure.title = `${nameIn(game?.[table], row.id)}: average ${row.average}, ` +
             `top 4 ${percent(row.top4)}, ${row.boards} boards`;
-          return key === "units" && stats.builds?.[row.id]
-            ? el("a", { href: `#/builds/${row.id}` }, figure) : figure;
+          if (key === "units") return championLink(row.id, figure);
+          return key === "items" ? itemLink(row.id, figure) : figure;
         })));
     }).filter(Boolean),
     rows.length
@@ -242,7 +280,7 @@ export function guidePage({ game }) {
         .map(([id, c]) => {
           const figure = unitFigure(game, id);
           figure.title = `${c.name}: ${c.traits.join(", ")}`;
-          return figure;
+          return championLink(id, figure);
         })))),
     traits.length ? el("h2", { textContent: "Synergy cheat sheet" })
       : note("Champion traits for this set aren't available yet."),
@@ -251,7 +289,7 @@ export function guidePage({ game }) {
         chip(game.traits, id),
         el("p", { className: "score", textContent: trait.breakpoints.filter(Boolean).join(" / ") }),
         el("div", { className: "units" }, ...champions.filter(([, c]) => c.traits.includes(trait.name))
-          .map(([champion]) => unitFigure(game, champion))),
+          .map(([champion]) => championLink(champion, unitFigure(game, champion)))),
         el("p", { className: "muted", textContent: plainText(trait.desc) })))),
     items.length ? el("h2", { textContent: "Item recipes" }) : "",
     el("div", { className: "grid" }, ...items.map(([id, item]) =>

@@ -100,7 +100,36 @@ def comp_emblems(boards):
     return sorted(rows, key=lambda r: (-r["boards"], r["id"]))
 
 
-def comp_traits(boards):
+def trait_colors(boards):
+    """{(trait, units): color} as the game draws it, from the records that carry a style.
+
+    Riot documents styles 0 to 4 (none, bronze, silver, gold, chromatic). Recent sets are said
+    to send 5 values with "unique" third, so that reading is used if a 5 ever shows up.
+    """
+    seen = collections.defaultdict(collections.Counter)
+    for board in boards:
+        for t in board["traits"]:
+            if t.get("style"):
+                seen[t["id"], t.get("count", 0)][t["style"], t.get("total")] += 1
+    five = any(style >= 5 for found in seen.values() for style, _ in found)
+    names = (("bronze", "silver", "unique", "gold", "prismatic") if five
+             else ("bronze", "silver", "gold", "prismatic"))
+    colors = {}
+    for (trait, count), found in seen.items():
+        style, total = found.most_common(1)[0][0]
+        lone = total == 1 and count == 1  # a one-champion trait
+        colors[trait, count] = "unique" if lone else names[min(style, len(names)) - 1]
+    return colors
+
+
+def style_counts(boards):
+    """How often each style number appears, to check the color reading against the game."""
+    counts = collections.Counter(
+        f"{t['style']}/{t.get('total')}" for b in boards for t in b["traits"] if t.get("style"))
+    return dict(sorted(counts.items()))
+
+
+def comp_traits(boards, colors=None):
     """Traits active on at least half of a comp's boards, with the usual unit count."""
     seen = collections.defaultdict(list)
     for board in boards:
@@ -110,8 +139,11 @@ def comp_traits(boards):
     for key, values in seen.items():
         if len(values) >= CORE_SHARE * len(boards):
             count, tier = collections.Counter(values).most_common(1)[0][0]
-            rows.append({"id": key, "count": count, "tier": tier,
-                         "share": round(len(values) / len(boards), 2)})
+            row = {"id": key, "count": count, "tier": tier,
+                   "share": round(len(values) / len(boards), 2)}
+            if (key, count) in (colors or {}):
+                row["color"] = colors[key, count]
+            rows.append(row)
     return sorted(rows, key=lambda r: (-r["tier"], -r["count"], r["id"]))
 
 
@@ -162,7 +194,7 @@ def unit_builds(boards):
     return builds
 
 
-def describe_comp(boards):
+def describe_comp(boards, colors=None):
     core = core_units(boards)
     item_counts = collections.defaultdict(collections.Counter)
     holders = collections.Counter()  # boards on which the unit holds two or more items
@@ -198,7 +230,7 @@ def describe_comp(boards):
         **placement_stats([b["placement"] for b in boards]),
         "levels": {str(level): count for level, count in sorted(levels.items())},
         "emblems": comp_emblems(boards),
-        "traits": comp_traits(boards),
+        "traits": comp_traits(boards, colors),
         "units": [
             {
                 "id": unit,
@@ -232,13 +264,15 @@ def tier_list(boards, ids_on_board):
 def summarize(matches):
     """Stats for one patch and rank slice."""
     boards = [b for m in sorted(matches, key=lambda m: m["id"]) for b in m["boards"]]
+    colors = trait_colors(boards)  # from every board, so each comp benefits
     return {
         "matches": len(matches),
         "boards": len(boards),
         "early": len(matches) < EARLY_MATCHES,
-        "comps": sorted((describe_comp(g) for g in cluster(boards)), key=lambda c: c["average"]),
+        "comps": sorted((describe_comp(g, colors) for g in cluster(boards)), key=lambda c: c["average"]),
         "units": tier_list(boards, units_of),
         "items": tier_list(boards, lambda b: {i for u in b["units"] for i in u["items"]}),
         "traits": tier_list(boards, lambda b: {t["id"] for t in b["traits"]}),
         "builds": unit_builds(boards),
+        "traitStyles": style_counts(boards),
     }

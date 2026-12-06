@@ -99,9 +99,18 @@ async function render() {
   }
 }
 
-window.addEventListener("hashchange", () => {
+// Going back to a page returns you to where you were on it.
+history.scrollRestoration = "manual";
+const trail = [];  // {page, scroll} for the pages behind this one
+const pageOf = (url) => new URL(url).hash || "#/";
+
+window.addEventListener("hashchange", async (event) => {
+  const here = pageOf(event.newURL);
+  const back = trail.at(-1)?.page === here ? trail.pop() : null;
+  if (!back) trail.push({ page: pageOf(event.oldURL), scroll: window.scrollY });
   window.scrollTo(0, 0);
-  render();
+  await render();
+  if (back) window.scrollTo(0, back.scroll);
 });
 $("patch").onchange = render;
 $("rank").onchange = render;

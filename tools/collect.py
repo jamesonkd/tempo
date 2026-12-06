@@ -17,6 +17,7 @@ import aggregate
 import gamedata
 import lp
 import store
+import traits
 from fetch_test_match import RiotError
 from riot import Riot
 
@@ -108,10 +109,13 @@ def build_slices(records):
     slices = {}
     for patch in sorted({r["patch"] for r in ranked}, key=store.patch_key, reverse=True):
         in_patch = [r for r in ranked if r["patch"] == patch]
+        # Worked out once from every rank: more boards give a surer answer.
+        champion_traits = traits.champion_traits([b for r in in_patch for b in r["boards"]])
         for rank in ("all", *TIERS):
             chosen = [r for r in in_patch if rank in ("all", r["rank"])]
             if chosen:
-                slices[patch, rank] = aggregate.summarize(chosen)
+                slices[patch, rank] = {**aggregate.summarize(chosen),
+                                       "championTraits": champion_traits}
     return set_number, slices
 
 

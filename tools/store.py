@@ -82,7 +82,8 @@ def compact(match, rank):
                     for u in p.get("units", [])
                 ],
                 "traits": [
-                    {"id": t["name"], "tier": t["tier_current"], "count": t.get("num_units", 0)}
+                    {"id": t["name"], "tier": t["tier_current"], "count": t.get("num_units", 0),
+                     "style": t.get("style"), "total": t.get("tier_total")}
                     for t in p.get("traits", [])
                     if t.get("tier_current", 0) > 0
                 ],
