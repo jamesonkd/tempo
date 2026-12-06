@@ -28,14 +28,20 @@ jobs:
           python-version: "3.12"
       - run: python -m unittest discover -s tests
       - run: pip install -r requirements.txt
+      # Each cache keeps the single path it was first saved with: a cache is found only by the same
+      # path list, so putting two files in one entry made the old match cache unreachable.
       - name: Restore match cache
         uses: actions/cache/restore@v5
         with:
-          path: |
-            data/matches.jsonl.gz
-            data/players.json.gz
+          path: data/matches.jsonl.gz
           key: matches-v3-${{ github.run_id }}
           restore-keys: matches-v3-
+      - name: Restore player cache
+        uses: actions/cache/restore@v5
+        with:
+          path: data/players.json.gz
+          key: players-v1-${{ github.run_id }}
+          restore-keys: players-v1-
       - name: Restore published stats
         run: |
           mkdir -p data/public
@@ -55,10 +61,14 @@ jobs:
         if: ${{ !cancelled() && hashFiles('data/matches.jsonl.gz') != '' }}
         uses: actions/cache/save@v5
         with:
-          path: |
-            data/matches.jsonl.gz
-            data/players.json.gz
+          path: data/matches.jsonl.gz
           key: matches-v3-${{ github.run_id }}
+      - name: Save player cache
+        if: ${{ !cancelled() && hashFiles('data/players.json.gz') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: data/players.json.gz
+          key: players-v1-${{ github.run_id }}
       - name: Publish to the data branch and redeploy
         if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
         env:
