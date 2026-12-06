@@ -1,4 +1,6 @@
 // Loading the collector's files, and small helpers for reading them.
+import { groupFamilies } from "./families.js";
+
 const cache = new Map();
 
 // Item parts aren't recommendations. Older stats files still list them, so drop them here.
@@ -8,6 +10,10 @@ function withoutParts(file) {
   for (const unit of (file?.comps ?? []).flatMap((c) => c.units)) {
     unit.items = unit.items?.filter(isFinished);
     unit.topItems = unit.topItems?.filter((i) => isFinished(i.id));
+  }
+  if (file?.comps && !file.grouped) {
+    file.grouped = true;
+    file.comps = groupFamilies(file.comps);
   }
   return file;
 }
@@ -195,6 +201,8 @@ export function difficulty(comp, game) {
 }
 
 export const FEW_COMP_BOARDS = 40;  // below this, a comp's numbers are mostly luck
+// The limit rises with the amount of data, so it stays meaningful once there are many more games.
+export const fewBoards = (stats) => Math.max(FEW_COMP_BOARDS, Math.round((stats?.boards ?? 0) * 0.0015));
 
 // A comp's average pulled towards the middle by how few games it has: each comp counts as if it also
 // had PRIOR games at an average finish. A lucky comp with 40 boards can't then out-rank one

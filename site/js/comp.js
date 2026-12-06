@@ -472,6 +472,22 @@ export function lockedUnits(comp, game) {
     el("small", { className: "muted", textContent: "Patch 19.1" }));
 }
 
+// The boards of one comp that ran different late units, collapsed so the page stays simple.
+function versions(comp, game) {
+  if (!comp.variants?.length) return null;
+  const names = (ids) => ids.map((id) => nameIn(game?.champions, id)).join(", ");
+  const sorted = [...comp.variants].sort((a, b) => b.main - a.main || b.boards - a.boards);
+  return el("details", { className: "card versions" },
+    el("summary", { textContent: `Versions of this comp (${comp.variants.length})` }),
+    ...sorted.map((v) => el("div", { className: "version-line" },
+      el("strong", { textContent: v.main ? "Usual board" : v.extra.length ? `With ${names(v.extra)}` : `Without ${names(v.missing)}` }),
+      !v.main && v.extra.length && v.missing.length ? el("small", { textContent: ` without ${names(v.missing)}` }) : null,
+      el("span", { className: "muted",
+        textContent: `${v.boards} boards · average ${v.average.toFixed(2)} · top 4 ${percent(v.top4)}` }))),
+    el("small", { className: "muted",
+      textContent: "Versions with extra late champions look better because boards that reach them were usually already winning." }));
+}
+
 export function compPage({ stats, before, game, id }) {
   const back = el("a", { href: "#/", textContent: "← All comps" });
   const comp = stats.comps.find((c) => c.id === id);
@@ -486,6 +502,7 @@ export function compPage({ stats, before, game, id }) {
       difficultyMark(comp, game), trend(comp, before)),
     el("div", { className: "card" }, statBlock(comp)),
     synergies(comp, game),
+    versions(comp, game),
     guideArea({ comp, stats, game }),
     el("h2", { textContent: "Items on top-4 boards" }),
     built.length

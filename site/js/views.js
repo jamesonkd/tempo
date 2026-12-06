@@ -1,7 +1,7 @@
 // Builds each page's DOM. Text always goes in through textContent.
 import { wantedEmblem } from "./augments.js";
 import {
-  FEW_COMP_BOARDS, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
+  fewBoards, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
   playstyle, plainText, sevenCosts, tierLetter,
 } from "./data.js";
 import { unlockOf } from "./unlocks.js";
@@ -220,7 +220,7 @@ function compRow({ comp, letter, label, needs = [], stats, before, game, base })
       el("div", { className: "title" },
         el("h3", {}, el("a", { href: `${base}${comp.id}`, textContent: compTitle(comp, game) })),
         label ? el("span", { className: "variant", textContent: label }) : null,
-        comp.boards < FEW_COMP_BOARDS
+        comp.boards < fewBoards(stats)
           ? el("span", { className: "variant", textContent: "· few games" }) : null,
         difficultyMark(comp, game),
         playstyle(comp, game)
@@ -252,7 +252,8 @@ export function compList({ stats, before, game, base }) {
   // games get none and go last, so a lucky streak can't top the list.
   // Averages are adjusted for how few games a comp has. Comps that need a 7-cost champion are
   // tiered among themselves: reaching one usually means the game was already being won.
-  const solid = stats.comps.filter((c) => c.boards >= FEW_COMP_BOARDS);
+  const fewLimit = fewBoards(stats);
+  const solid = stats.comps.filter((c) => c.boards >= fewLimit);
   const pools = [solid.filter((c) => !sevenCosts(c, game).length),
     solid.filter((c) => sevenCosts(c, game).length)]
     .map((pool) => pool.sort((a, b) => adjustedAverage(a) - adjustedAverage(b)));
