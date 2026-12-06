@@ -87,7 +87,8 @@ function buildRow(game, row, { usual, total }) {
   const link = row.items.length === 1 ? `#/builds/item/${row.items[0]}` : null;
   const names = row.items.map((i) => nameIn(game?.items, i)).join(" · ");
   return el("li", { className: "card build" },
-    el("div", { className: "build-items" }, ...row.items.map((i) => tile(game?.items, i, "medium"))),
+    el("div", { className: "build-items" }, tierBadge(row.letter),
+      ...row.items.map((i) => tile(game?.items, i, "medium"))),
     el("span", { className: "build-names" },
       link ? el("a", { href: link, textContent: names }) : names, fewMark(row.boards)),
     numbers(row, [
@@ -258,8 +259,11 @@ function championPage({ stats, game, id }) {
   if (!build) return [back, note("Not enough games with this champion in the selected patch and rank.")];
   const usual = baseline(stats, id);
   const ofKind = (kind) => singles(build).filter((r) => itemKind(r.items[0]) === kind);
-  const tabs = [["sets", "Three-item sets", build.sets],
-    ...ITEM_KINDS.map(([kind, label]) => [kind, label, ofKind(kind)])];
+  // Each tab is graded on its own, against what this champion places anyway.
+  const withChange = (rows) =>
+    graded(rows.map((r) => ({ ...r, change: usual === null ? null : r.average - usual })));
+  const tabs = [["sets", "Three-item sets", withChange(build.sets)],
+    ...ITEM_KINDS.map(([kind, label]) => [kind, label, withChange(ofKind(kind))])];
   const body = el("div", {});
   const bar = el("div", { className: "tabs" });
   const draw = () => {
@@ -267,11 +271,12 @@ function championPage({ stats, game, id }) {
     bar.replaceChildren(...pills(tabs.map(([k, label]) => [k, label]), key,
       (k) => { state.tab = k; draw(); }));
     body.replaceChildren(rows.length ? el("ol", { className: "builds" },
-      ...[...rows].sort(SORTS[state.sort][1]).map((row) =>
+      ...[...rows].sort(state.sort === "boards" ? SORTS.boards[1] : (a, b) => a.place - b.place)
+        .map((row) =>
         buildRow(game, row, { usual, total: build.boards })))
       : note("Not enough games with these yet."));
   };
-  const sort = sortPicker(draw);
+  const sort = sortPicker(draw, "Best tier");
   draw();
   return [
     back,
@@ -283,9 +288,10 @@ function championPage({ stats, game, id }) {
     bar,
     body,
     el("p", { className: "muted small", textContent:
-      `From ${build.boards} final boards where this champion held items. Change compares with ` +
-      "the champion in general; below zero is better. Full builds usually belong to boards " +
-      "that lasted longer, so compare sets with other sets." }),
+      `From ${build.boards} final boards where this champion held items. S to D ranks each ` +
+      `list by Change once an entry has ${FEW} games: how much better the champion places with ` +
+      "it than usual, so below zero is better. Full builds usually belong to boards that " +
+      "lasted longer, so sets are only ranked against other sets." }),
   ].filter(Boolean);
 }
 
