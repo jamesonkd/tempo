@@ -6,7 +6,7 @@ const BY_NAME = {
   Samira: "Field a Classical, Renegade or Trickshot champion holding 2 items in combat.",
   Seraphine: "Reroll 4 times before the stage 2 carousel.",
   Tristana: "Get 5 kills while Hyperpop is active.",
-  Evelynn: "Field enough unique K/DA or Renegade champions in combat (the in-game tooltip shows how many).",
+  Evelynn: "Field 3 unique K/DA or Renegade champions in combat.",
   Tibbers: "Have a 2-star Annie holding 1 item.",
   Alistar: "Level 7+: field a Caster or Marksman holding a Chain Vest in combat.",
   Alune: "Level 7+: field 4 unique Heartsteel or Prodigy champions in combat.",
@@ -29,7 +29,7 @@ const BY_NAME = {
   "Baron Nashor": "Collect all 5 members of his ensemble with Malzahar, and deal 60,000 damage with your strongest Malzahar.",
   Rakan: "Level 8+: win 4 combats in a row, or lose 3 in a row.",
   Smeech: "Level 9+: field 9 or more non-unique traits in combat.",
-  Sona: "At level 10, have your Collab champions become inspired 20 times in player combat.",
+  Sona: "At level 10+, have your Collab champions become inspired 20 times in player combat.",
 };
 
 // The two Akalis share a name, so they are told apart by id. Each can be unlocked only while the other is locked.
