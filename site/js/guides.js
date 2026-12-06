@@ -53,7 +53,9 @@ export async function listPlayers() {
   const { db, store, user } = backend;
   const me = await myRiotId();
   const mine = me ? await store.getDoc(store.doc(db, "claims", claimKey(me))).catch(() => null) : null;
-  const found = await store.getDocs(store.query(store.collection(db, "claims"), store.where("shared", "==", true)));
+  // Until the newest rules are published this is refused: show just our own games then.
+  const found = await store.getDocs(store.query(store.collection(db, "claims"), store.where("shared", "==", true)))
+    .catch(() => ({ docs: [] }));
   return {
     me,
     shared: mine?.exists() ? mine.data().shared === true : true,
