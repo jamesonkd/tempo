@@ -3,6 +3,7 @@
 Augments are deliberately not computed (Riot's TFT policy).
 """
 import collections
+import itertools
 import hashlib
 
 SIMILARITY = 0.6     # Jaccard overlap of unit sets for two boards to be the same comp
@@ -217,6 +218,39 @@ def most_used_and_best(rows):
     return rows[:MOST_USED] + [r for r in best if r not in rows[:MOST_USED]]
 
 
+MIN_EXPECTED_TOGETHER = 6  # a pair is only judged when this many boards would hold both by chance
+APART_RATIO = 0.25         # ...and it is "kept apart" when fewer than this share of those do
+APART_PER_UNIT = 4
+
+
+def kept_apart(held):
+    """Item pairs a champion rarely holds together though each is common on it.
+
+    held: the finished items of each board where the champion held two or more. If two items were
+    chosen independently, a pair would turn up about count(a) * count(b) / boards times. A pair
+    far under that is probably impossible, redundant or just bad together: a list for people to
+    check, not a rule the site applies by itself.
+    """
+    total = len(held)
+    counts = collections.Counter(item for items in held for item in set(items))
+    pairs = collections.Counter(
+        pair for items in held for pair in itertools.combinations(sorted(set(items)), 2))
+    rows = []
+    for (first, second), both in pairs.items():
+        expected = counts[first] * counts[second] / total
+        if expected >= MIN_EXPECTED_TOGETHER and both < APART_RATIO * expected:
+            rows.append({"items": [first, second], "both": both, "expected": round(expected, 1)})
+    # Also pairs that never appeared at all.
+    common = [item for item, count in counts.items() if count >= 2]
+    for first, second in itertools.combinations(sorted(common), 2):
+        if (first, second) in pairs:
+            continue
+        expected = counts[first] * counts[second] / total
+        if expected >= MIN_EXPECTED_TOGETHER:
+            rows.append({"items": [first, second], "both": 0, "expected": round(expected, 1)})
+    return sorted(rows, key=lambda r: (-r["expected"], r["items"]))[:APART_PER_UNIT]
+
+
 def unit_builds(boards):
     """For each champion: single items, three-item sets and emblems, by how they placed.
 
@@ -225,6 +259,7 @@ def unit_builds(boards):
     kinds = ("items", "sets", "emblems")
     found = collections.defaultdict(lambda: {k: collections.defaultdict(list) for k in kinds})
     held = collections.defaultdict(list)  # placements of boards where the champion held items
+    together = collections.defaultdict(list)  # items of each board where it held two or more
     for board in boards:
         best = {}  # a board counts once per champion: the copy with the most items
         for unit in board["units"]:
@@ -233,6 +268,8 @@ def unit_builds(boards):
                 best[unit["id"]] = items
         for unit, items in best.items():
             held[unit].append(board["placement"])
+            if len(items) >= 2:
+                together[unit].append([i for i in items if not is_emblem(i)])
             for item in set(items):
                 found[unit]["emblems" if is_emblem(item) else "items"][item,].append(board["placement"])
             if len(items) == 3:
@@ -246,6 +283,9 @@ def unit_builds(boards):
         }
         if any(rows.values()):
             builds[unit] = {**placement_stats(held[unit]), **rows}
+            apart = kept_apart(together[unit])
+            if apart:
+                builds[unit]["apart"] = apart
     return builds
 
 

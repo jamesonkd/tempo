@@ -70,30 +70,39 @@ export function usualItems(id, stats) {
     .filter((i) => itemKind(i) === "normal"));
 }
 
-// Up to three finished items for a champion. An item from this comp counts only if enough of its
-// top-4 boards used it; the rest come from the champion's usual build.
+// Up to three finished items for a champion, taken from a set of items that boards really held
+// together. The comp's own most used items say which set to take; a set nobody built, such as
+// three popular items that could not be held at once, is never suggested.
 export function itemsFor(unit, stats) {
   const enough = Math.max(5, 0.15 * (unit.highBoards ?? 0));
-  const solid = (unit.topItems ?? []).filter((i) => i.boards >= enough && plannable(i.id));
-  const items = compatible(solid.map((i) => i.id));
-  const own = items.length;
-  // Without item builds yet, fall back on what the champion holds in any comp.
-  const elsewhere = () => {
-    const counts = new Map();
-    for (const other of stats.comps.flatMap((c) => c.units).filter((u) => u.id === unit.id)) {
-      for (const i of other.topItems ?? []) counts.set(i.id, (counts.get(i.id) ?? 0) + i.boards);
-    }
-    return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(plannable);
-  };
-  if (own < 3) {
-    const usual = usualItems(unit.id, stats);
-    for (const id of [...usual, ...elsewhere()]) {
-      if (items.length < 3 && fits(items, id)) items.push(id);
+  const wanted = compatible((unit.topItems ?? [])
+    .filter((i) => i.boards >= enough && plannable(i.id)).map((i) => i.id));
+  const sets = (stats.builds?.[unit.id]?.sets ?? [])
+    .filter((r) => r.items.every((i) => itemKind(i) === "normal") && possible(r.items));
+  // The set sharing most items with what this comp uses; ties go to the more played set.
+  const shared = (r) => r.items.filter((i) => wanted.includes(i)).length;
+  const real = [...sets].sort((a, b) => shared(b) - shared(a) || b.boards - a.boards)
+    .find((r) => shared(r) >= Math.min(2, wanted.length));
+  const items = real ? [...real.items] : [...wanted];
+  if (!real) {
+    // No real set to go by: the comp's own items, then the champion's usual ones.
+    const elsewhere = () => {
+      const counts = new Map();
+      for (const other of stats.comps.flatMap((c) => c.units).filter((u) => u.id === unit.id)) {
+        for (const i of other.topItems ?? []) counts.set(i.id, (counts.get(i.id) ?? 0) + i.boards);
+      }
+      return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(plannable);
+    };
+    if (items.length < 3) {
+      for (const id of [...usualItems(unit.id, stats), ...elsewhere()]) {
+        if (items.length < 3 && fits(items, id)) items.push(id);
+      }
     }
   }
+  const own = items.filter((i) => wanted.includes(i)).length;
   const from = own === items.length ? "In this comp"
     : own ? "In this comp, plus its usual items" : "This champion's usual items";
-  return { items, from };
+  return { items, from, real: Boolean(real) };
 }
 
 export function load(name) {

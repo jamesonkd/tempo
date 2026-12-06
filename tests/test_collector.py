@@ -200,6 +200,13 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([r["items"] for r in build["items"]], [["DA_ThiefsGloves"]])
         self.assertEqual(build["sets"], [])
 
+    def test_items_a_champion_never_holds_together_are_listed_for_review(self):
+        boards = (self.boards(20, 2, ["X", "Y", "Z"]) + self.boards(20, 3, ["P", "Q", "Z"])
+                  + self.boards(10, 4, ["X", "P", "Z"]))
+        apart = aggregate.unit_builds(boards)["A"]["apart"]
+        self.assertIn(["Q", "Y"], [r["items"] for r in apart])
+        self.assertNotIn(["X", "Z"], [r["items"] for r in apart])
+
     def test_comp_emblems_show_share_and_usual_holder(self):
         boards = self.boards(3, 2, ["T_X_Emblem"]) + self.boards(7, 6, [])
         row = aggregate.comp_emblems(boards)[0]
