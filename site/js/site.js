@@ -31,7 +31,7 @@ async function render() {
   if (!active) return;
   const turn = ++renders;
   const stale = () => !active || turn !== renders;
-  const [page = "", argument] = location.hash.replace(/^#\/?/, "").split("/");
+  const [page = "", argument, extra] = location.hash.replace(/^#\/?/, "").split("/");
   const view = $("view");
   const meta = $("stats-meta");
   try {
@@ -88,7 +88,7 @@ async function render() {
     view.replaceChildren(...(
       page === "comp" ? compPage({ ...context, id: argument })
         : page === "tiers" ? tierPage({ ...context, tab: argument })
-        : page === "builds" ? buildsPage({ ...context, id: argument })
+        : page === "builds" ? buildsPage({ ...context, id: argument, extra })
         : compList({ ...context, base: "#/comp/" })));
   } catch (error) {
     console.error(error);

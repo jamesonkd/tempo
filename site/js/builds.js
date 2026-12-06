@@ -1,65 +1,277 @@
-// Item builds per champion: three-item sets, single items and emblems, from our own matches.
-import { costOf, nameIn, percent } from "./data.js";
+// Item builds from our own matches: by champion (best items) and by item (best champions).
+// "#/builds" lists champions, "#/builds/<champion>" is one champion, "#/builds/items" lists
+// items and "#/builds/item/<item>" is one item.
+import { ITEM_KINDS, costOf, itemKind, nameIn, percent, tierLetter } from "./data.js";
 import { el, note, tile, unitFigure } from "./views.js";
 
-const TABS = [["sets", "Three-item sets"], ["items", "Single items"], ["emblems", "Emblems"]];
+const FEW = 20;  // below this many games an average swings a lot, so it is marked
 const SORTS = {
-  average: ["Best placement", (a, b) => a.average - b.average || b.boards - a.boards],
+  average: ["Best placement", (a, b) => (a.boards < FEW) - (b.boards < FEW) || a.average - b.average],
   boards: ["Most used", (a, b) => b.boards - a.boards || a.average - b.average],
 };
-// Remembered while moving between champions.
-const state = { tab: "sets", sort: "average" };
+// Remembered while moving around.
+const state = { tab: "sets", sort: "average", kind: "normal", search: "" };
 
-function championGrid({ stats, game }) {
-  const ids = Object.keys(stats.builds)
-    .filter((id) => !game?.champions || game.champions[id])
-    .sort((a, b) => costOf(game, a) - costOf(game, b) ||
-      nameIn(game?.champions, a).localeCompare(nameIn(game?.champions, b)));
+// Every champion's single items, emblems included.
+const singles = (build) => [...build.items, ...build.emblems];
+
+// Most helpful first: how much the item improves on the usual placement, lower being better.
+const byChange = (a, b) => (a.change ?? 0) - (b.change ?? 0) || b.boards - a.boards;
+
+// What a champion averages anyway, to compare an item against.
+const baseline = (stats, id) =>
+  stats.builds[id]?.average ?? stats.units.find((u) => u.id === id)?.average ?? null;
+
+// {item: {boards, average, users: [{unit, boards, average, top4, change, share}]}}
+function byItem(stats) {
+  const items = new Map();
+  for (const [unit, build] of Object.entries(stats.builds)) {
+    const usual = baseline(stats, unit);
+    for (const row of singles(build)) {
+      const id = row.items[0];
+      if (!items.has(id)) items.set(id, { id, boards: 0, total: 0, users: [] });
+      const item = items.get(id);
+      item.boards += row.boards;
+      item.total += row.average * row.boards;
+      item.users.push({ ...row, unit, share: row.boards / build.boards,
+        change: usual === null ? null : row.average - usual });
+    }
+  }
+  for (const item of items.values()) {
+    item.average = item.total / item.boards;
+    // The change across its champions, weighted by how often each holds it.
+    const known = item.users.filter((u) => u.change !== null);
+    const games = known.reduce((sum, u) => sum + u.boards, 0);
+    item.change = games ? known.reduce((sum, u) => sum + u.change * u.boards, 0) / games : null;
+  }
+  return items;
+}
+
+// Best first, each with a tier by change in placement. Those with too few games to judge go
+// last, without one.
+function graded(rows) {
+  const judged = rows.filter((r) => r.boards >= FEW && r.change !== null).sort(byChange);
   return [
-    el("h1", { textContent: "Item builds" }),
-    el("p", { className: "muted", textContent: "Pick a champion." }),
-    el("div", { className: "card units picker" }, ...ids.map((id) =>
-      el("a", { href: `#/builds/${id}` }, unitFigure(game, id)))),
+    ...judged.map((r, i) => ({ ...r, letter: tierLetter(i, judged.length), place: i })),
+    ...rows.filter((r) => !judged.includes(r)).sort(byChange)
+      .map((r, i) => ({ ...r, letter: null, place: judged.length + i })),
   ];
 }
 
-function buildTable(game, rows) {
-  if (!rows.length) return note("Not enough games with these yet.");
-  return el("ol", { className: "builds" }, ...rows.map((row) =>
-    el("li", { className: "card build" },
-      el("div", { className: "build-items" }, ...row.items.map((i) => tile(game?.items, i, "medium"))),
-      el("span", { className: "build-names", textContent:
-        row.items.map((i) => nameIn(game?.items, i)).join(" · ") }),
-      el("dl", { className: "stats" }, ...[
-        ["Avg", row.average.toFixed(2), row.average < 4.5 ? "better" : "worse"],
-        ["Top 4", percent(row.top4)],
-        ["Games", row.boards],
-      ].map(([label, value, tone]) => el("div", {},
-        el("dt", { textContent: label }),
-        el("dd", { textContent: value, className: tone ?? "" })))))));
+const tierBadge = (letter) => letter
+  ? el("b", { className: `badge tier-${letter}`, textContent: letter })
+  : el("b", { className: "badge", textContent: "–", title: "Too few games to rank" });
+
+// Lower placement is better, so a negative change is good.
+const changeCell = (change) => change === null ? ["Change", "–"]
+  : ["Change", `${change > 0 ? "+" : ""}${change.toFixed(2)}`,
+    change < -0.05 ? "better" : change > 0.05 ? "worse" : ""];
+
+const numbers = (row, extra = []) => {
+  const cells = [
+    ["Avg", row.average.toFixed(2), row.average < 4.5 ? "better" : "worse"],
+    ...extra,
+    ["Games", row.boards],
+  ];
+  const list = el("dl", { className: "stats" }, ...cells.map(([label, value, tone]) =>
+    el("div", {}, el("dt", { textContent: label }),
+      el("dd", { textContent: value, className: tone ?? "" }))));
+  list.style.setProperty("--cells", cells.length);
+  return list;
+};
+
+const fewMark = (boards) =>
+  boards < FEW ? el("span", { className: "few", textContent: "few games" }) : null;
+
+function buildRow(game, row, { usual, total }) {
+  const link = row.items.length === 1 ? `#/builds/item/${row.items[0]}` : null;
+  const names = row.items.map((i) => nameIn(game?.items, i)).join(" · ");
+  return el("li", { className: "card build" },
+    el("div", { className: "build-items" }, ...row.items.map((i) => tile(game?.items, i, "medium"))),
+    el("span", { className: "build-names" },
+      link ? el("a", { href: link, textContent: names }) : names, fewMark(row.boards)),
+    numbers(row, [
+      changeCell(usual === null ? null : row.average - usual),
+      ["Top 4", percent(row.top4)],
+      ["Played", percent(row.boards / total)],
+    ]));
 }
 
-export function buildsPage({ stats, game, id }) {
-  if (!stats.builds) return [el("h1", { textContent: "Item builds" }),
-    note("Item builds appear after the next collector run.")];
-  if (!id) return championGrid({ stats, game });
+const searchBox = (label, draw) => {
+  const input = el("input", { type: "search", value: state.search, placeholder: label,
+    ariaLabel: label });
+  input.oninput = () => { state.search = input.value; draw(); };
+  return input;
+};
+
+const matches = (name) => name.toLowerCase().includes(state.search.trim().toLowerCase());
+
+const sortPicker = (draw, best = SORTS.average[0]) => {
+  const sort = el("select", { ariaLabel: "Sort" },
+    ...Object.entries(SORTS).map(([key, [label]]) =>
+      new Option(key === "average" ? best : label, key)));
+  sort.value = state.sort;
+  sort.onchange = () => { state.sort = sort.value; draw(); };
+  return sort;
+};
+
+const pills = (options, current, pick) => options.map(([key, label]) => el("button", {
+  type: "button", textContent: label, className: key === current ? "" : "quiet",
+  onclick: () => pick(key),
+}));
+
+// The two ways in: by champion or by item.
+const modes = (current) => el("div", { className: "tabs" },
+  ...[["champions", "By champion", "#/builds"], ["items", "By item", "#/builds/items"]]
+    .map(([key, label, href]) =>
+      el("a", { href, textContent: label, className: key === current ? "active" : "" })));
+
+function championList({ stats, game }) {
+  const ids = Object.keys(stats.builds)
+    .filter((id) => !game?.champions || game.champions[id])
+    .sort((a, b) => nameIn(game?.champions, a).localeCompare(nameIn(game?.champions, b)));
+  const body = el("div", {});
+  const draw = () => {
+    const shown = ids.filter((id) => matches(nameIn(game?.champions, id)));
+    const costs = [...new Set(shown.map((id) => costOf(game, id)))].sort((a, b) => a - b);
+    body.replaceChildren(...(shown.length ? costs.map((cost) => el("div", { className: "card" },
+      el("h3", { textContent: `${cost}-cost` }),
+      el("div", { className: "units picker" }, ...shown.filter((id) => costOf(game, id) === cost)
+        .map((id) => el("a", { href: `#/builds/${id}` }, unitFigure(game, id))))))
+      : [note("No champion matches that search.")]));
+  };
+  const search = searchBox("Search champion", draw);
+  draw();
+  return [
+    el("div", { className: "list-head" }, el("h1", { textContent: "Item builds" }), search),
+    modes("champions"),
+    body,
+  ];
+}
+
+function itemList({ stats, game }) {
+  const all = [...byItem(stats).values()].filter((i) => !game?.items || game.items[i.id]);
+  const body = el("div", {});
+  const chips = el("div", { className: "tabs" });
+  const draw = () => {
+    chips.replaceChildren(...pills(ITEM_KINDS, state.kind, (k) => { state.kind = k; draw(); }));
+    const ofKind = all.filter((i) => itemKind(i.id) === state.kind);
+    // Tiers compare items of one kind.
+    const rows = graded(ofKind)
+      .filter((i) => matches(nameIn(game?.items, i.id)))
+      .sort(state.sort === "boards" ? SORTS.boards[1] : (a, b) => a.place - b.place);
+    body.replaceChildren(rows.length ? el("ol", { className: "builds" }, ...rows.map((item) => {
+      const href = `#/builds/item/${item.id}`;
+      const top = graded(item.users).filter((u) => u.letter === "S").slice(0, 8);
+      return el("li", { className: "card build item-row" },
+        el("div", { className: "build-items" },
+          tierBadge(item.letter),
+          el("a", { href, ariaLabel: nameIn(game?.items, item.id) },
+            tile(game?.items, item.id, "huge"))),
+        el("span", { className: "build-names" },
+          el("a", { href, textContent: nameIn(game?.items, item.id) }),
+          fewMark(item.boards),
+          el("span", { className: "holders" }, ...(top.length
+            ? top.map((u) => el("a", { href: `#/builds/${u.unit}` },
+                tile(game?.champions, u.unit, `holder cost-${costOf(game, u.unit)}`)))
+            : [el("small", { className: "muted",
+                textContent: "No champion has enough games to rank yet." })]))),
+        numbers(item, [changeCell(item.change)]));
+    })) : note("None of these in the selected patch and rank."));
+  };
+  const search = searchBox("Search item", draw);
+  const sort = sortPicker(draw, "Biggest improvement");
+  draw();
+  return [
+    el("div", { className: "list-head" }, el("h1", { textContent: "Item builds" }),
+      el("div", { className: "filters" }, search, sort)),
+    modes("items"),
+    chips,
+    body,
+    el("p", { className: "muted small", textContent:
+      `S to D ranks by Change: how much better champions place with the item than usual, once ` +
+      `there are ${FEW} games. Below zero is better.` }),
+  ];
+}
+
+function itemPage({ stats, game, item: id }) {
+  const back = el("a", { href: "#/builds/items", textContent: "← All items" });
+  const item = byItem(stats).get(id);
+  if (!item) return [back, note("Not enough games with this item in the selected patch and rank.")];
+  const body = el("div", {});
+  const users = graded(item.users);
+  const draw = () => {
+    const rows = [...users].sort(state.sort === "boards"
+      ? SORTS.boards[1] : (a, b) => a.place - b.place);
+    body.replaceChildren(el("ol", { className: "builds" },
+      ...rows.map((u) =>
+        el("li", { className: "card build" },
+          el("div", { className: "build-items" },
+            tierBadge(u.letter),
+            el("a", { href: `#/builds/${u.unit}`, ariaLabel: nameIn(game?.champions, u.unit) },
+              tile(game?.champions, u.unit, `holder cost-${costOf(game, u.unit)}`))),
+          el("span", { className: "build-names" },
+            el("a", { href: `#/builds/${u.unit}`, textContent: nameIn(game?.champions, u.unit) }),
+            fewMark(u.boards)),
+          numbers(u, [changeCell(u.change), ["Top 4", percent(u.top4)],
+            ["Played", percent(u.share)]])))));
+  };
+  const sort = sortPicker(draw, "Biggest improvement");
+  draw();
+  const recipe = game?.items?.[id]?.recipe ?? [];
+  return [
+    back,
+    el("div", { className: "list-head" },
+      el("h1", { className: "build-title" }, tile(game?.items, id, "huge"), nameIn(game?.items, id)),
+      el("div", { className: "filters" }, sort)),
+    recipe.length ? el("div", { className: "card recipe" }, el("span", { textContent: "Made from" }),
+      ...recipe.map((part) => tile(game?.items, part, "medium"))) : null,
+    el("h2", { textContent: "Best champions for it" }),
+    body,
+    el("p", { className: "muted small", textContent:
+      `S to D ranks champions by Change, once they have ${FEW} games with this item. Change ` +
+      "compares with the same champion in general; below zero is better. " +
+      "Played is how often the champion holds it." }),
+  ].filter(Boolean);
+}
+
+// The champion's best set and most played set, side by side.
+function highlights(game, build, usual) {
+  if (!build.sets.length) return null;
+  const solid = build.sets.filter((r) => r.boards >= FEW);
+  const best = [...(solid.length ? solid : build.sets)].sort((a, b) => a.average - b.average)[0];
+  const popular = [...build.sets].sort((a, b) => b.boards - a.boards)[0];
+  return el("div", { className: "grid highlights" },
+    ...[["Best build", best], ["Most played build", popular]].map(([title, row]) =>
+      el("div", { className: "card" },
+        el("h3", { textContent: title }),
+        el("div", { className: "build-items" }, ...row.items.map((i) => tile(game?.items, i, "medium"))),
+        el("span", { className: "build-names",
+          textContent: row.items.map((i) => nameIn(game?.items, i)).join(" · ") }),
+        numbers(row, [changeCell(usual === null ? null : row.average - usual),
+          ["Top 4", percent(row.top4)]]))));
+}
+
+function championPage({ stats, game, id }) {
   const back = el("a", { href: "#/builds", textContent: "← All champions" });
   const build = stats.builds[id];
   if (!build) return [back, note("Not enough games with this champion in the selected patch and rank.")];
-
+  const usual = baseline(stats, id);
+  const ofKind = (kind) => singles(build).filter((r) => itemKind(r.items[0]) === kind);
+  const tabs = [["sets", "Three-item sets", build.sets],
+    ...ITEM_KINDS.map(([kind, label]) => [kind, label, ofKind(kind)])];
   const body = el("div", {});
-  const tabs = el("div", { className: "tabs" });
+  const bar = el("div", { className: "tabs" });
   const draw = () => {
-    tabs.replaceChildren(...TABS.map(([key, label]) => el("button", {
-      type: "button", textContent: label, className: key === state.tab ? "" : "quiet",
-      onclick: () => { state.tab = key; draw(); },
-    })));
-    body.replaceChildren(buildTable(game, [...build[state.tab]].sort(SORTS[state.sort][1])));
+    const [key, , rows] = tabs.find(([k]) => k === state.tab) ?? tabs[0];
+    bar.replaceChildren(...pills(tabs.map(([k, label]) => [k, label]), key,
+      (k) => { state.tab = k; draw(); }));
+    body.replaceChildren(rows.length ? el("ol", { className: "builds" },
+      ...[...rows].sort(SORTS[state.sort][1]).map((row) =>
+        buildRow(game, row, { usual, total: build.boards })))
+      : note("Not enough games with these yet."));
   };
-  const sort = el("select", { ariaLabel: "Sort builds" },
-    ...Object.entries(SORTS).map(([key, [label]]) => new Option(label, key)));
-  sort.value = state.sort;
-  sort.onchange = () => { state.sort = sort.value; draw(); };
+  const sort = sortPicker(draw);
   draw();
   return [
     back,
@@ -67,11 +279,22 @@ export function buildsPage({ stats, game, id }) {
       el("h1", { className: "build-title" },
         tile(game?.champions, id, `medium cost-${costOf(game, id)}`), nameIn(game?.champions, id)),
       el("div", { className: "filters" }, sort)),
-    tabs,
+    highlights(game, build, usual),
+    bar,
     body,
     el("p", { className: "muted small", textContent:
-      `From ${build.boards} final boards where this champion held items. A few games can swing ` +
-      "an average, so check the games count. Full builds usually belong to boards that " +
-      "lasted longer, so compare sets with other sets." }),
-  ];
+      `From ${build.boards} final boards where this champion held items. Change compares with ` +
+      "the champion in general; below zero is better. Full builds usually belong to boards " +
+      "that lasted longer, so compare sets with other sets." }),
+  ].filter(Boolean);
+}
+
+export function buildsPage({ stats, game, id, extra }) {
+  if (!stats.builds) {
+    return [el("h1", { textContent: "Item builds" }),
+      note("Item builds appear after the next collector run.")];
+  }
+  if (id === "items") return itemList({ stats, game });
+  if (id === "item") return itemPage({ stats, game, item: extra });
+  return id ? championPage({ stats, game, id }) : championList({ stats, game });
 }

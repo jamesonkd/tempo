@@ -11,7 +11,8 @@ MIN_COMP_BOARDS = 20
 MIN_ENTRY_BOARDS = 10
 EARLY_MATCHES = 500  # below this, results are labelled early data
 EMBLEM_SHARE = 0.1   # emblems on fewer of a comp's boards than this aren't listed
-MOST_USED, BEST = 15, 10  # build rows kept per champion: the most played and the best placed
+MOST_USED, BEST = 15, 10  # item sets kept per champion: the most played and the best placed
+MIN_ITEM_BOARDS = 5  # artifacts and radiant items are rare, and the site shows the sample size
 
 
 def units_of(board):
@@ -114,23 +115,29 @@ def comp_traits(boards):
     return sorted(rows, key=lambda r: (-r["tier"], -r["count"], r["id"]))
 
 
-def build_rows(placements):
-    """{items: placements} to rows, keeping the most played and the best placed."""
+def build_rows(placements, minimum):
+    """{items: placements} to rows, most played first."""
     rows = [
         {"items": list(items), **placement_stats(values)}
         for items, values in placements.items()
-        if len(values) >= MIN_ENTRY_BOARDS
+        if len(values) >= minimum
     ]
-    used = sorted(rows, key=lambda r: (-r["boards"], r["items"]))[:MOST_USED]
+    return sorted(rows, key=lambda r: (-r["boards"], r["items"]))
+
+
+def most_used_and_best(rows):
     best = sorted(rows, key=lambda r: (r["average"], r["items"]))[:BEST]
-    return used + [r for r in best if r not in used]
+    return rows[:MOST_USED] + [r for r in best if r not in rows[:MOST_USED]]
 
 
 def unit_builds(boards):
-    """For each champion: single items, three-item sets and emblems, by how they placed."""
+    """For each champion: single items, three-item sets and emblems, by how they placed.
+
+    Every single item is kept, so the site can also list the best champions for an item.
+    """
     kinds = ("items", "sets", "emblems")
     found = collections.defaultdict(lambda: {k: collections.defaultdict(list) for k in kinds})
-    totals = collections.Counter()
+    held = collections.defaultdict(list)  # placements of boards where the champion held items
     for board in boards:
         best = {}  # a board counts once per champion: the copy with the most items
         for unit in board["units"]:
@@ -138,16 +145,20 @@ def unit_builds(boards):
             if len(items) > len(best.get(unit["id"], [])):
                 best[unit["id"]] = items
         for unit, items in best.items():
-            totals[unit] += 1
+            held[unit].append(board["placement"])
             for item in set(items):
                 found[unit]["emblems" if is_emblem(item) else "items"][item,].append(board["placement"])
             if len(items) == 3:
                 found[unit]["sets"][tuple(items)].append(board["placement"])
     builds = {}
     for unit in sorted(found):
-        rows = {k: build_rows(found[unit][k]) for k in kinds}
+        rows = {
+            "items": build_rows(found[unit]["items"], MIN_ITEM_BOARDS),
+            "sets": most_used_and_best(build_rows(found[unit]["sets"], MIN_ENTRY_BOARDS)),
+            "emblems": build_rows(found[unit]["emblems"], MIN_ITEM_BOARDS),
+        }
         if any(rows.values()):
-            builds[unit] = {"boards": totals[unit], **rows}
+            builds[unit] = {**placement_stats(held[unit]), **rows}
     return builds
 
 

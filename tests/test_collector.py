@@ -176,11 +176,17 @@ class BuildTests(unittest.TestCase):
         boards = (self.boards(10, 1, ["X", "Y", "T_X_Emblem"]) +
                   self.boards(10, 5, ["X", "DA_Component_Z"]))
         build = aggregate.unit_builds(boards)["A"]
-        self.assertEqual(build["boards"], 20)
+        self.assertEqual((build["boards"], build["average"]), (20, 3.0))
         self.assertEqual({r["items"][0]: (r["boards"], r["average"]) for r in build["items"]},
                          {"X": (20, 3.0), "Y": (10, 1.0)})
         self.assertEqual([r["items"] for r in build["sets"]], [["T_X_Emblem", "X", "Y"]])
         self.assertEqual([r["items"] for r in build["emblems"]], [["T_X_Emblem"]])
+
+    def test_rare_single_items_are_kept_but_rare_sets_are_not(self):
+        boards = self.boards(30, 4, ["X"]) + self.boards(5, 1, ["R", "S", "T"])
+        build = aggregate.unit_builds(boards)["A"]
+        self.assertIn(["R"], [r["items"] for r in build["items"]])
+        self.assertEqual(build["sets"], [])
 
     def test_comp_emblems_show_share_and_usual_holder(self):
         boards = self.boards(3, 2, ["T_X_Emblem"]) + self.boards(7, 6, [])

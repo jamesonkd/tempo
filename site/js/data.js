@@ -12,26 +12,55 @@ function withoutParts(file) {
   return file;
 }
 
-// Up to three finished items for a champion: what this comp's top-4 boards used, topped up
-// with what the champion usually holds elsewhere.
+// What sort of item an ID is. Artifacts are the Ornn items; "special" ones come from a trait or
+// champion.
+export const ITEM_KINDS = [
+  ["normal", "Completed"], ["artifact", "Artifacts (Ornn)"], ["radiant", "Radiant"],
+  ["emblem", "Emblems"], ["special", "Special"],
+];
+export function itemKind(id) {
+  if (id.includes("Emblem")) return "emblem";
+  if (id.includes("Artifact")) return "artifact";
+  if (id.includes("Radiant")) return "radiant";
+  return /^DA_[A-Za-z]+\d+_/.test(id) ? "special" : "normal";
+}
+
+// You can't count on being offered these, so they aren't recommended.
+const plannable = (id) => !["artifact", "radiant"].includes(itemKind(id));
+
+// The champion's usual three items: its most played set, then its most held single items.
+export function usualItems(id, stats) {
+  const build = stats.builds?.[id];
+  if (!build) return [];
+  const most = (rows) => [...rows].sort((a, b) => b.boards - a.boards);
+  const set = most(build.sets).find((r) => r.items.every((i) => itemKind(i) === "normal"));
+  return set ? set.items : most(build.items).map((r) => r.items[0])
+    .filter((i) => itemKind(i) === "normal").slice(0, 3);
+}
+
+// Up to three finished items for a champion. An item from this comp counts only if enough of its
+// top-4 boards used it; the rest come from the champion's usual build.
 export function itemsFor(unit, stats) {
-  const items = (unit.topItems?.length ? unit.topItems.map((i) => i.id) : unit.items ?? []).slice(0, 3);
+  const enough = Math.max(5, 0.15 * (unit.highBoards ?? 0));
+  const solid = (unit.topItems ?? []).filter((i) => i.boards >= enough && plannable(i.id));
+  const items = solid.slice(0, 3).map((i) => i.id);
   const own = items.length;
-  if (own < 3) {
-    const elsewhere = new Map();
-    const count = (id, boards) => elsewhere.set(id, (elsewhere.get(id) ?? 0) + boards);
-    for (const row of stats.builds?.[unit.id]?.items ?? []) count(row.items[0], row.boards);
-    if (!elsewhere.size) {
-      for (const other of stats.comps.flatMap((c) => c.units).filter((u) => u.id === unit.id)) {
-        for (const item of other.topItems ?? []) count(item.id, item.boards);
-      }
+  // Without item builds yet, fall back on what the champion holds in any comp.
+  const elsewhere = () => {
+    const counts = new Map();
+    for (const other of stats.comps.flatMap((c) => c.units).filter((u) => u.id === unit.id)) {
+      for (const i of other.topItems ?? []) counts.set(i.id, (counts.get(i.id) ?? 0) + i.boards);
     }
-    const extra = [...elsewhere].sort((a, b) => b[1] - a[1]).map(([id]) => id)
-      .filter((id) => !items.includes(id));
-    items.push(...extra.slice(0, 3 - own));
+    return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(plannable);
+  };
+  if (own < 3) {
+    const usual = usualItems(unit.id, stats);
+    for (const id of [...usual, ...elsewhere()]) {
+      if (items.length < 3 && !items.includes(id)) items.push(id);
+    }
   }
-  const from = items.length === own ? "In this comp"
-    : own ? "In this comp, filled in from other comps" : "Across all comps";
+  const from = own === items.length ? "In this comp"
+    : own ? "In this comp, plus its usual items" : "This champion's usual items";
   return { items, from };
 }
 

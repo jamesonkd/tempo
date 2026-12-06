@@ -69,7 +69,8 @@ Phase 2 is done when stats refresh on schedule and show patch and time.
 
 Best comps, comp pages, tier lists, item builds and the set guide read the published JSON.
 
-- **Item builds and emblems:** worked out from final boards in our own matches.
+- **Item builds and emblems:** worked out from final boards in our own matches, shown by champion
+  and by item. Recommended items on comp pages leave out artifacts and radiant items.
 - **Augment suggestions:** three per tier, picked by what each augment's text mentions
   (`site/js/augments.js`). The tier is read from the color of its picture (`site/js/tiers.js`). No
   augment results are calculated or shown.
