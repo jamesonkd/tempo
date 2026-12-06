@@ -85,10 +85,15 @@ def describe_comp(boards):
     # Item suggestions come from high-placing (top 4) boards only, with sample sizes.
     high_items = collections.defaultdict(collections.Counter)
     high_boards = collections.Counter()
+    # Final level and 3-star units on those boards show how the comp is usually played.
+    levels = collections.Counter()
+    three_star = collections.Counter()
     for board in boards:
         if board["placement"] > 4:
             continue
         high_boards.update(units_of(board))
+        levels[board["level"]] += 1
+        three_star.update({u["id"] for u in board["units"] if u["stars"] >= 3})
         for unit in board["units"]:
             high_items[unit["id"]].update(set(unit["items"]))
     return {
@@ -96,12 +101,14 @@ def describe_comp(boards):
         "carry": carry,
         "trait": max(sorted(traits), key=traits.get, default=None),
         **placement_stats([b["placement"] for b in boards]),
+        "levels": {str(level): count for level, count in sorted(levels.items())},
         "units": [
             {
                 "id": unit,
                 "share": round(unit_counts[unit] / len(boards), 2),
                 "items": [item for item, _ in item_counts[unit].most_common(3)],
                 "highBoards": high_boards[unit],
+                "threeStar": three_star[unit],
                 "topItems": [
                     {"id": item, "boards": count}
                     for item, count in sorted(high_items[unit].items(), key=lambda e: (-e[1], e[0]))[:6]

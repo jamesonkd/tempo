@@ -1,5 +1,6 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { startSite, hideSite } from "./site.js";
+import { connectGuides, disconnectGuides } from "./guides.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const $ = (id) => document.getElementById(id);
@@ -15,6 +16,7 @@ function showSignedOut() {
   $("sign-in").hidden = false;
   $("sign-out").hidden = true;
   hideSite();
+  disconnectGuides();
 }
 
 async function start() {
@@ -61,6 +63,7 @@ async function start() {
         lastSeen: store.serverTimestamp(),
       });
       showStatus("");
+      connectGuides({ db, store, user });
       await startSite();
     } catch (error) {
       showStatus(

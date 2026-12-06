@@ -1,5 +1,5 @@
 // Builds each page's DOM. Text always goes in through textContent.
-import { matchingComp, nameIn, percent, plainText, tierLetter } from "./data.js";
+import { costOf, matchingComp, nameIn, percent, playstyle, plainText, tierLetter } from "./data.js";
 
 export function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -11,7 +11,7 @@ const initials = (name) =>
   name.split(/[\s']+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 // A picture of a champion, item or trait, with initials underneath as the fallback.
-function tile(table, id, className = "") {
+export function tile(table, id, className = "") {
   const name = nameIn(table, id);
   const box = el("span", { className: `tile ${className}`, title: name },
     el("span", { textContent: initials(name) }));
@@ -24,9 +24,7 @@ function tile(table, id, className = "") {
   return box;
 }
 
-const costOf = (game, id) => game?.champions?.[id]?.cost ?? 1;
-
-function unitFigure(game, id, { items = [], large = false, caption } = {}) {
+export function unitFigure(game, id, { items = [], large = false, caption } = {}) {
   const size = large ? "large" : "";
   return el("div", { className: `unit ${size}` },
     tile(game?.champions, id, `${size} cost-${costOf(game, id)}`),
@@ -37,27 +35,27 @@ function unitFigure(game, id, { items = [], large = false, caption } = {}) {
     caption ? el("span", { className: "score muted", textContent: caption }) : null);
 }
 
-const chip = (table, id) =>
+export const chip = (table, id) =>
   el("span", { className: "chip", title: plainText(table?.[id]?.desc) || nameIn(table, id) },
     tile(table, id, "medium"), el("span", { textContent: nameIn(table, id) }));
 
-const note = (text) => el("p", { className: "card muted", textContent: text });
+export const note = (text) => el("p", { className: "card muted", textContent: text });
 
 const badge = (letter) => el("b", { className: `badge tier-${letter}`, textContent: letter });
 
-const statBlock = (row) =>
+export const statBlock = (row) =>
   el("dl", { className: "stats" }, ...[
     ["Average", row.average], ["Top 4", percent(row.top4)],
     ["Win", percent(row.win)], ["Boards", row.boards],
   ].map(([label, value]) =>
     el("div", {}, el("dt", { textContent: label }), el("dd", { textContent: value }))));
 
-function compTitle(comp, game) {
+export function compTitle(comp, game) {
   return `${nameIn(game?.traits, comp.trait)} · ${nameIn(game?.champions, comp.carry)}`;
 }
 
 // Negative change in average placement is an improvement.
-function trend(comp, before) {
+export function trend(comp, before) {
   if (!before) return null;
   const old = matchingComp(comp, before.comps);
   if (!old) return el("span", { className: "trend muted", textContent: `New since ${before.patch}` });
@@ -70,7 +68,7 @@ function trend(comp, before) {
 }
 
 // Up to three units that are usually built: the carry first, then the most consistent.
-function builtUnits(comp) {
+export function builtUnits(comp) {
   const rate = (u) => u.topItems[0].boards / u.highBoards;
   return comp.units
     .filter((u) => u.topItems?.length && rate(u) >= 0.25)
@@ -78,10 +76,10 @@ function builtUnits(comp) {
     .slice(0, 3);
 }
 
-const byCost = (game, units) => [...units].sort((a, b) => costOf(game, a.id) - costOf(game, b.id));
+export const byCost = (game, units) => [...units].sort((a, b) => costOf(game, a.id) - costOf(game, b.id));
 
 // Traits the comp's core units reach, biggest first.
-function traitChips(game, comp) {
+export function traitChips(game, comp) {
   if (!game) return null;
   const counts = new Map();
   for (const unit of comp.units) {
@@ -127,6 +125,8 @@ function compRow({ comp, letter, stats, before, game, base }) {
     el("div", { className: "body" },
       el("div", { className: "title" },
         el("h3", {}, el("a", { href: `${base}${comp.id}`, textContent: compTitle(comp, game) })),
+        playstyle(comp, game)
+          ? el("span", { className: "style-tag", textContent: playstyle(comp, game) }) : null,
         trend(comp, before)),
       traitChips(game, comp),
       el("div", { className: "units" }, ...byCost(game, comp.units).map((u) =>
@@ -169,34 +169,6 @@ export function compList({ stats, before, game, base }) {
       el("h1", { textContent: "Best comps" }),
       el("div", { className: "filters" }, search, sort)),
     list,
-  ];
-}
-
-export function compPage({ stats, before, game, id }) {
-  const back = el("a", { href: "#/", textContent: "← All comps" });
-  const comp = stats.comps.find((c) => c.id === id);
-  if (!comp) return [back, note("This comp isn't in the selected patch and rank.")];
-  const built = builtUnits(comp);
-  return [
-    back,
-    el("h1", {}, compTitle(comp, game), trend(comp, before)),
-    el("div", { className: "card" }, statBlock(comp)),
-    el("h2", { textContent: "Final board" }),
-    el("div", { className: "card units" }, ...byCost(game, comp.units).map((u) =>
-      unitFigure(game, u.id, { large: true, caption: percent(u.share) }))),
-    el("p", { className: "muted", textContent: "The percentage is how often each unit is on the board." }),
-    el("h2", { textContent: "Items on top-4 boards" }),
-    built.length
-      ? el("div", { className: "grid" }, ...built.map((u) =>
-          el("div", { className: "card" },
-            chip(game?.champions, u.id),
-            ...u.topItems.map((item) => el("div", { className: "item-line" },
-              chip(game?.items, item.id),
-              el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
-      : note("No item data yet. It appears after the next collector run."),
-    el("p", { className: "muted",
-      textContent: "Riot's match data has final boards only, so early and mid boards, " +
-        "level timings and positioning will come from your own plans." }),
   ];
 }
 

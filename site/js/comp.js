@@ -1,0 +1,322 @@
+// One comp: its board, how to play it, items, and the guide we write ourselves.
+import { STYLES, costOf, matchingComp, nameIn, percent, playstyle, rerollTargets } from "./data.js";
+import { listGuides, myId, saveGuide } from "./guides.js";
+import {
+  builtUnits, byCost, chip, compTitle, el, note, statBlock, tile, traitChips, trend, unitFigure,
+} from "./views.js";
+
+const COLUMNS = 7;
+const ROWS = 4;  // row 0 is the front line
+const FRONT_ORDER = [3, 2, 4, 1, 5, 0, 6];
+const BACK_ORDER = [0, 6, 1, 5, 2, 4, 3];
+const DEFENSIVE = /ChainVest|NegatronCloak|GiantsBelt/;
+
+const itemsOf = (unit) => unit.topItems?.length ? unit.topItems.map((i) => i.id) : unit.items ?? [];
+
+// Positive for units built to take hits, negative for units built to deal damage.
+function toughness(unit, game) {
+  let score = 0;
+  for (const item of itemsOf(unit).slice(0, 3)) {
+    for (const part of game?.items?.[item]?.recipe ?? []) {
+      if (!/Spatula|FryingPan/.test(part)) score += DEFENSIVE.test(part) ? 1 : -1;
+    }
+  }
+  return score;
+}
+
+// Unit ID to cell. Saved positions win; everyone else is placed by what they usually build.
+function layout(comp, game, saved = {}) {
+  const cells = new Map();
+  const taken = new Set();
+  const put = (id, cell) => { cells.set(id, cell); taken.add(cell); };
+  for (const unit of comp.units) {
+    const cell = saved[unit.id];
+    if (Number.isInteger(cell) && cell >= 0 && cell < COLUMNS * ROWS && !taken.has(cell)) {
+      put(unit.id, cell);
+    }
+  }
+  // The carry first, so it gets the corner.
+  const order = [...comp.units].sort((a, b) => (b.id === comp.carry) - (a.id === comp.carry));
+  for (const unit of order) {
+    if (cells.has(unit.id)) continue;
+    const back = toughness(unit, game) < 0;
+    const rows = back ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    const columns = back ? BACK_ORDER : FRONT_ORDER;
+    const free = rows.flatMap((r) => columns.map((c) => r * COLUMNS + c))
+      .find((cell) => !taken.has(cell));
+    if (free !== undefined) put(unit.id, free);
+  }
+  return cells;
+}
+
+// The hex board. When onMove is given, units can be dragged, or tapped and then placed.
+function board({ comp, game, positions, onMove }) {
+  const built = new Set(builtUnits(comp).map((u) => u.id));
+  const stars = new Set(rerollTargets(comp, game).map((u) => u.id));
+  const byCell = new Map([...positions].map(([id, cell]) => [cell, id]));
+  let picked = null;
+
+  const cells = Array.from({ length: COLUMNS * ROWS }, (_, cell) => {
+    const id = byCell.get(cell);
+    const unit = comp.units.find((u) => u.id === id);
+    const slot = el("div", { className: "slot" });
+    if (unit) {
+      const name = nameIn(game?.champions, id);
+      slot.title = name;
+      slot.append(
+        tile(game?.champions, id, `board-tile cost-${costOf(game, id)}`),
+        el("span", { className: "slot-name", textContent: name }));
+      if (stars.has(id)) slot.append(el("span", { className: "stars", textContent: "★★★" }));
+      if (built.has(id)) {
+        slot.append(el("span", { className: "slot-items" },
+          ...itemsOf(unit).slice(0, 3).map((i) => tile(game?.items, i, "small"))));
+      }
+    }
+    if (onMove) {
+      slot.draggable = Boolean(unit);
+      slot.tabIndex = 0;
+      slot.setAttribute("role", "button");
+      slot.setAttribute("aria-label", unit ? nameIn(game?.champions, id) : "Empty hex");
+      slot.ondragstart = (event) => event.dataTransfer.setData("text/plain", id);
+      slot.ondragover = (event) => event.preventDefault();
+      slot.ondrop = (event) => {
+        event.preventDefault();
+        onMove(event.dataTransfer.getData("text/plain"), cell);
+      };
+      slot.onclick = () => {
+        if (picked) return onMove(picked, cell);
+        if (!unit) return;
+        picked = id;
+        slot.classList.add("picked");
+      };
+      slot.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        slot.click();
+      };
+    }
+    return slot;
+  });
+
+  return el("div", { className: `board ${onMove ? "editing" : ""}` },
+    ...Array.from({ length: ROWS }, (_, row) => el("div", { className: "board-row" },
+      ...cells.slice(row * COLUMNS, (row + 1) * COLUMNS))));
+}
+
+// General advice for the comp type. Our own text goes alongside it.
+function typicalPlan(style, comp, game) {
+  if (!style) return null;
+  const names = rerollTargets(comp, game).map((u) => nameIn(game?.champions, u.id)).join(", ");
+  const carry = nameIn(game?.champions, comp.carry);
+  if (style.endsWith("reroll")) {
+    const level = style.match(/\d/)[0];
+    return `Stay at level ${level} and roll only the gold above 50 until ` +
+      `${names || "your carries"} reach three stars. Level up after that.`;
+  }
+  if (style === "Fast 9") return `Protect your health, save gold and push to level 9. Roll there for ${carry}.`;
+  if (style === "Fast 8") return `Build up your economy, reach level 8 and roll for ${carry} and the front line.`;
+  return `Level steadily, reach level 8 and roll for ${carry} and the front line.`;
+}
+
+// Item parts to take first: the carry's items come first.
+function carouselParts(comp, game) {
+  const parts = builtUnits(comp)
+    .flatMap((u) => u.topItems.slice(0, 3))
+    .flatMap((i) => game?.items?.[i.id]?.recipe ?? []);
+  return [...new Set(parts)].slice(0, 6);
+}
+
+const panel = (title, ...children) =>
+  el("section", { className: "card panel" }, el("h3", { textContent: title }), ...children);
+
+const lines = (text) => String(text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+
+const paragraph = (text) => el("p", { className: "written", textContent: text });
+
+// The guides written for this comp (or one with mostly the same units), mine first.
+function guidesFor(comp, guides) {
+  const mine = myId();
+  const byOwner = new Map();
+  for (const guide of guides) {
+    const asComp = { units: (guide.units ?? []).map((id) => ({ id })) };
+    const matches = guide.compId === comp.id || matchingComp(comp, [asComp]);
+    if (!matches) continue;
+    if (!byOwner.has(guide.ownerUid) || guide.compId === comp.id) byOwner.set(guide.ownerUid, guide);
+  }
+  return [...byOwner.values()].sort((a, b) => (b.ownerUid === mine) - (a.ownerUid === mine));
+}
+
+// Everything that a written guide can change: the board and the panels around it.
+function guideArea({ comp, game }) {
+  const root = el("div", { className: "comp-layout" });
+  const state = { guides: [], shown: null, draft: null, message: "", loading: Boolean(myId()) };
+
+  const startEditing = () => {
+    const mine = state.guides.find((g) => g.ownerUid === myId());
+    const source = mine ?? state.shown ?? {};
+    state.draft = {
+      id: mine?.id ?? `guide_${myId()}_${comp.id}`,
+      style: source.style ?? "",
+      when: source.when ?? "",
+      how: source.how ?? "",
+      augments: (source.augments ?? []).join("\n"),
+      board: { ...source.board },
+    };
+    state.message = "";
+    draw();
+  };
+
+  const save = async () => {
+    const { id, augments, ...fields } = state.draft;
+    state.message = "Saving…";
+    draw();
+    try {
+      await saveGuide(id, {
+        ...fields,
+        augments: lines(augments),
+        compId: comp.id,
+        units: comp.units.map((u) => u.id),
+      });
+      state.draft = null;
+      state.message = "";
+      await refresh();
+    } catch (error) {
+      state.message = `Couldn't save (${error.code ?? error.message}). Your text is still here.`;
+      draw();
+    }
+  };
+
+  const field = (label, key, hint) => {
+    const input = el("textarea", { value: state.draft[key], placeholder: hint, rows: 4, maxLength: 2000 });
+    input.oninput = () => { state.draft[key] = input.value; };
+    return el("label", { className: "field" }, el("span", { textContent: label }), input);
+  };
+
+  function draw() {
+    const { draft, shown } = state;
+    const guide = draft ?? shown;
+    const positions = layout(comp, game, guide?.board);
+    const style = guide?.style || playstyle(comp, game);
+
+    const onMove = draft && ((id, cell) => {
+      const from = positions.get(id);
+      const other = [...positions].find(([, c]) => c === cell)?.[0];
+      positions.set(id, cell);
+      if (other && other !== id) positions.set(other, from);
+      draft.board = Object.fromEntries(positions);
+      draw();
+    });
+
+    const boardCard = panel("Board",
+      board({ comp, game, positions, onMove }),
+      el("p", { className: "muted small", textContent: draft
+        ? "Drag a champion, or tap it and then tap a hex."
+        : guide?.board && Object.keys(guide.board).length
+          ? "Positions from your guide. The top row is the front line."
+          : "Suggested positions, based on usual items. The top row is the front line." }),
+      el("div", { className: "units roster" }, ...byCost(game, comp.units).map((u) =>
+        unitFigure(game, u.id, { caption: percent(u.share) }))),
+      el("p", { className: "muted small", textContent: "The percentage is how often each unit is on the final board." }));
+
+    let writing;
+    if (draft) {
+      const select = el("select", {},
+        new Option(`Automatic (${playstyle(comp, game) ?? "not known yet"})`, ""),
+        ...STYLES.map((s) => new Option(s, s)));
+      select.value = draft.style;
+      select.onchange = () => { draft.style = select.value; draw(); };
+      writing = panel("Edit your guide",
+        el("label", { className: "field" }, el("span", { textContent: "Comp type" }), select),
+        field("When to go for it", "when", "Early 2-star carry\nAP components\nReroll augment"),
+        field("How to play it", "how", "What to do in stage 2, 3 and 4"),
+        field("Augments to look for (one per line)", "augments", "Augment name"),
+        el("div", { className: "actions" },
+          el("button", { type: "button", textContent: "Save guide", onclick: save }),
+          el("button", { type: "button", className: "quiet", textContent: "Cancel",
+            onclick: () => { state.draft = null; state.message = ""; draw(); } })),
+        state.message ? el("p", { className: "muted", role: "status", textContent: state.message }) : null);
+    }
+
+    const plan = typicalPlan(style, comp, game);
+    const howToPlay = panel("How to play",
+      style ? el("span", { className: "style-tag", textContent: style }) : null,
+      plan ? paragraph(plan)
+        : note("The comp type appears after the next collector run."),
+      !draft && shown?.when ? el("h4", { textContent: "When to go for it" }) : null,
+      !draft && shown?.when ? el("ul", {}, ...lines(shown.when).map((l) => el("li", { textContent: l }))) : null,
+      !draft && shown?.how ? el("h4", { textContent: "Our notes" }) : null,
+      !draft && shown?.how ? paragraph(shown.how) : null);
+
+    const others = state.guides.length > 1
+      ? el("div", { className: "tabs" }, ...state.guides.map((g) => el("button", {
+          type: "button",
+          className: g === shown ? "" : "quiet",
+          textContent: g.ownerUid === myId() ? "Yours" : g.ownerName || "Theirs",
+          onclick: () => { state.shown = g; draw(); },
+        })))
+      : null;
+    const mine = state.guides.some((g) => g.ownerUid === myId());
+    const guideBar = draft ? null : panel("Guide",
+      others,
+      el("p", { className: "muted small", textContent: !myId() ? "Sign in to write a guide."
+        : state.loading ? "Loading guides…"
+        : state.message || (shown ? `Written by ${shown.ownerUid === myId() ? "you" : shown.ownerName}.`
+          : "No guide yet for this comp.") }),
+      myId() && !state.loading ? el("button", { type: "button",
+        textContent: mine ? "Edit your guide" : "Write a guide", onclick: startEditing }) : null);
+
+    const augments = guide && !draft ? shown.augments ?? [] : [];
+    const parts = carouselParts(comp, game);
+    const side = el("div", { className: "comp-side" },
+      writing,
+      guideBar,
+      parts.length ? panel("Carousel priority",
+        el("div", { className: "priority" }, ...parts.map((p) => tile(game?.items, p, "medium"))),
+        el("p", { className: "muted small", textContent: "Item parts for this comp, carry first." })) : null,
+      draft ? null : panel("Augments to look for",
+        augments.length
+          ? el("ul", {}, ...augments.map((a) => el("li", { textContent: a })))
+          : el("p", { className: "muted small", textContent: "Add the ones you like in your guide." })),
+      game && traitChips(game, comp)?.childElementCount ? panel("Traits", traitChips(game, comp)) : null);
+
+    root.replaceChildren(el("div", { className: "comp-main" }, boardCard, howToPlay), side);
+  }
+
+  async function refresh() {
+    try {
+      state.guides = guidesFor(comp, await listGuides());
+      state.shown = state.guides[0] ?? null;
+    } catch (error) {
+      console.error(error);
+      state.message = `Couldn't load guides (${error.code ?? error.message}).`;
+    }
+    state.loading = false;
+    if (!state.draft) draw();
+  }
+
+  draw();
+  if (myId()) refresh();
+  return root;
+}
+
+export function compPage({ stats, before, game, id }) {
+  const back = el("a", { href: "#/", textContent: "← All comps" });
+  const comp = stats.comps.find((c) => c.id === id);
+  if (!comp) return [back, note("This comp isn't in the selected patch and rank.")];
+  const built = builtUnits(comp);
+  return [
+    back,
+    el("h1", {}, compTitle(comp, game), trend(comp, before)),
+    el("div", { className: "card" }, statBlock(comp)),
+    guideArea({ comp, game }),
+    el("h2", { textContent: "Items on top-4 boards" }),
+    built.length
+      ? el("div", { className: "grid" }, ...built.map((u) =>
+          el("div", { className: "card" },
+            chip(game?.champions, u.id),
+            ...u.topItems.map((item) => el("div", { className: "item-line" },
+              chip(game?.items, item.id),
+              el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
+      : note("No item data yet. It appears after the next collector run."),
+  ];
+}

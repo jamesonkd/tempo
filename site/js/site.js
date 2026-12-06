@@ -1,7 +1,8 @@
 // Routing between pages, and the patch and rank filters they share. The filters sit at the foot
 // of the page; a notice at the top appears only while an older patch is showing.
 import { clearCache, load, previousPatch, when } from "./data.js";
-import { compList, compPage, guidePage, tierPage } from "./views.js";
+import { compList, guidePage, tierPage } from "./views.js";
+import { compPage } from "./comp.js";
 
 const $ = (id) => document.getElementById(id);
 const rankLabel = (r) => (r === "all" ? "All sampled" : r[0].toUpperCase() + r.slice(1));

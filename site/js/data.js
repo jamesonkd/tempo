@@ -58,4 +58,32 @@ export const tierLetter = (index, total) => {
     : position < 0.85 ? "C" : "D";
 };
 
+export const costOf = (game, id) => game?.champions?.[id]?.cost ?? 1;
+
+// Comp types, read from how top-4 boards ended. A comp without this data gets none.
+export const STYLES = [
+  "Level 5 reroll", "Level 6 reroll", "Level 7 reroll", "Standard (level 8)", "Fast 8", "Fast 9",
+];
+const REROLL_LEVEL = { 1: "Level 5 reroll", 2: "Level 6 reroll", 3: "Level 7 reroll" };
+
+// Cheap units that top-4 boards often took to three stars, most often first.
+export function rerollTargets(comp, game) {
+  const rate = (u) => u.threeStar / u.highBoards;
+  return comp.units
+    .filter((u) => u.highBoards >= 5 && costOf(game, u.id) <= 3 && rate(u) >= 0.35)
+    .sort((a, b) => rate(b) - rate(a));
+}
+
+export function playstyle(comp, game) {
+  if (!comp.levels || !game) return null;
+  const [target] = rerollTargets(comp, game);
+  if (target) return REROLL_LEVEL[costOf(game, target.id)];
+  const levels = Object.entries(comp.levels)
+    .flatMap(([level, count]) => Array(count).fill(Number(level)))
+    .sort((a, b) => a - b);
+  if (!levels.length) return null;
+  const median = levels[Math.floor(levels.length / 2)];
+  return median >= 9 ? "Fast 9" : median >= 8 ? "Fast 8" : "Standard (level 8)";
+}
+
 export const previousPatch = (patches, patch) => patches[patches.indexOf(patch) + 1] ?? null;

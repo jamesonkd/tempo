@@ -144,6 +144,20 @@ class DataDragonTests(unittest.TestCase):
             self.build(set_number=20)
 
 
+class PlaystyleStatsTests(unittest.TestCase):
+    def test_levels_and_three_stars_come_from_top_four_boards(self):
+        boards = [
+            {"placement": place, "level": 7 if place <= 4 else 9, "gold": 0, "traits": [],
+             "units": [{"id": "A", "stars": 3 if place <= 2 else 2, "items": []},
+                       {"id": "B", "stars": 3 if place > 4 else 1, "items": []}]}
+            for place in range(1, 9)
+        ]
+        comp = aggregate.describe_comp(boards)
+        self.assertEqual(comp["levels"], {"7": 4})
+        stars = {u["id"]: u["threeStar"] for u in comp["units"]}
+        self.assertEqual(stars, {"A": 2, "B": 0})
+
+
 class RejectionTests(unittest.TestCase):
     def test_either_queue_spelling_counts(self):
         game = match("M")
