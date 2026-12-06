@@ -14,7 +14,23 @@ MAX_MATCHES = 20000
 # played. Add each new patch from Riot's TFT patch schedule:
 # https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics
 PATCH_DATES = {"19.1": "2026-12-01", "19.2": "2026-12-15"}
-RELEASE_HOUR_UTC = 18  # roughly when a patch day's maintenance is over
+# Roughly when a patch day's maintenance is over in each region (UTC). Patches reach Korea first
+# and North America last, so a game near a patch boundary is placed by the region it was played in.
+RELEASE_HOUR_UTC = {"americas": 18, "europe": 10, "asia": 2, "sea": 2}
+DEFAULT_RELEASE_HOUR = 18
+
+# Match IDs start with the server they were played on, such as NA1_ or EUW1_.
+SERVER_REGION = {
+    "NA1": "americas", "BR1": "americas", "LA1": "americas", "LA2": "americas",
+    "EUW1": "europe", "EUN1": "europe", "TR1": "europe", "RU": "europe", "ME1": "europe",
+    "KR": "asia", "JP1": "asia",
+    "OC1": "sea", "SG2": "sea", "TW2": "sea", "VN2": "sea", "PH2": "sea", "TH2": "sea",
+}
+
+
+def region_of(match_id):
+    """americas, europe, asia or sea, from the start of a match ID; None if it isn't known."""
+    return SERVER_REGION.get(str(match_id).split("_")[0].upper())
 
 
 def patch_of(game_version):
@@ -25,7 +41,7 @@ def patch_of(game_version):
     return f"{found[1]}.{found[2]}" if found else None
 
 
-def scheduled_patch(set_number, milliseconds):
+def scheduled_patch(set_number, milliseconds, region=None):
     """The patch of this set that was live when the game was played."""
     patches = sorted((p for p in PATCH_DATES if patch_key(p)[0] == set_number), key=patch_key)
     if not patches or not milliseconds:
@@ -33,15 +49,16 @@ def scheduled_patch(set_number, milliseconds):
     live = patches[0]
     for patch in patches:
         day = datetime.datetime.fromisoformat(PATCH_DATES[patch])
-        released = day.replace(hour=RELEASE_HOUR_UTC, tzinfo=datetime.timezone.utc)
+        hour = RELEASE_HOUR_UTC.get(region, DEFAULT_RELEASE_HOUR)
+        released = day.replace(hour=hour, tzinfo=datetime.timezone.utc)
         if milliseconds >= released.timestamp() * 1000:
             live = patch
     return live
 
 
-def match_patch(info):
+def match_patch(info, region=None):
     return patch_of(info.get("game_version")) or scheduled_patch(
-        info.get("tft_set_number"), info.get("game_datetime"))
+        info.get("tft_set_number"), info.get("game_datetime"), region)
 
 
 def patch_key(patch):
@@ -65,7 +82,7 @@ def compact(match, rank):
     """Reduce a Riot match to a record. Non-ranked games keep only their ID."""
     info = match["info"]
     record = {"id": match["metadata"]["match_id"], "time": info.get("game_datetime", 0)}
-    patch = match_patch(info)
+    patch = match_patch(info, region_of(record["id"]))
     if queue_of(info) != RANKED_QUEUE or not patch:
         return record
     record.update(

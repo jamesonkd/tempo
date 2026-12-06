@@ -1,7 +1,8 @@
 """Scheduled collector: record LP, fetch high-rank matches, publish comp stats.
 
-Environment: RIOT_API_KEY, RIOT_REGION, and optionally RIOT_PLATFORM, RIOT_ID,
-FRIEND_RIOT_ID, FIREBASE_SERVICE_ACCOUNT. Logs never include names or IDs.
+Environment: RIOT_API_KEY, RIOT_REGION, and optionally RIOT_REGIONS (a comma list such as
+americas,europe,asia to sample several regions), RIOT_PLATFORM, RIOT_ID, FRIEND_RIOT_ID,
+FIREBASE_SERVICE_ACCOUNT. Logs never include names or IDs.
 """
 import argparse
 import collections
@@ -100,8 +101,23 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
     return added
 
 
-def build_slices(records):
-    """Stats per patch and rank for the newest set: {(patch, rank): summary}."""
+GLOBAL = "global"
+
+
+def regions_of(env):
+    """The regions to sample, the home region first. RIOT_REGIONS lists them; RIOT_REGION is home."""
+    home = env.get("RIOT_REGION", "").strip().lower()
+    listed = [r.strip().lower() for r in env.get("RIOT_REGIONS", "").split(",") if r.strip()]
+    regions = list(dict.fromkeys([home, *listed] if home else listed))
+    return [r for r in regions if r]
+
+
+def build_slices(records, home=None):
+    """Stats per patch, region and rank for the newest set: {(patch, region, rank): summary}.
+
+    The region comes from the match ID. "global" holds every region together; with only one
+    region collected there is just "global".
+    """
     ranked = [r for r in records.values() if r.get("boards")]
     if not ranked:
         raise RiotError("no ranked matches collected yet")
@@ -110,14 +126,20 @@ def build_slices(records):
     slices = {}
     for patch in sorted({r["patch"] for r in ranked}, key=store.patch_key, reverse=True):
         in_patch = [r for r in ranked if r["patch"] == patch]
-        # Worked out once from every rank: more boards give a surer answer.
+        # Worked out once from every rank and region: more boards give a surer answer.
         champion_traits = {**traits.champion_traits([b for r in in_patch for b in r["boards"]]),
                            **traits.known_traits(set_number)}
-        for rank in ("all", *TIERS):
-            chosen = [r for r in in_patch if rank in ("all", r["rank"])]
-            if chosen:
-                slices[patch, rank] = {**aggregate.summarize(chosen),
-                                       "championTraits": champion_traits}
+        where = {r["id"]: store.region_of(r["id"]) or home for r in in_patch}
+        present = sorted({w for w in where.values() if w}, key=lambda w: (w != home, w))
+        groups = [(GLOBAL, in_patch)]
+        if len(present) > 1:
+            groups += [(w, [r for r in in_patch if where[r["id"]] == w]) for w in present]
+        for region, members in groups:
+            for rank in ("all", *TIERS):
+                chosen = [r for r in members if rank in ("all", r["rank"])]
+                if chosen:
+                    slices[patch, region, rank] = {**aggregate.summarize(chosen),
+                                                   "championTraits": champion_traits}
     return set_number, slices
 
 
@@ -128,14 +150,16 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def publish(output, set_number, slices, updated):
+def publish(output, set_number, slices, updated, home=None):
     listing = []
-    for (patch, rank), summary in slices.items():
-        name = f"stats-{patch}-{rank}.json"
-        write_json(output / name, {"patch": patch, "rank": rank, "updated": updated, **summary})
-        listing.append({"patch": patch, "rank": rank, "file": name,
+    for (patch, region, rank), summary in slices.items():
+        name = f"stats-{patch}-{region}-{rank}.json"
+        write_json(output / name, {"patch": patch, "region": region, "rank": rank,
+                                   "updated": updated, **summary})
+        listing.append({"patch": patch, "region": region, "rank": rank, "file": name,
                         "matches": summary["matches"], "early": summary["early"]})
-    write_json(output / "index.json", {"set": set_number, "updated": updated, "slices": listing})
+    write_json(output / "index.json", {"set": set_number, "updated": updated, "home": home,
+                                       "slices": listing})
     current = {"index.json", "status.json", "gamedata.json", *(s["file"] for s in listing)}
     for old in output.glob("stats-*.json"):
         if old.name not in current:
@@ -191,24 +215,48 @@ def record_lp(riot, env, riot_ids):
         log(f"::warning::LP recording failed: {detail}")
 
 
+def make_clients(env):
+    """One Riot client per region to sample, the home region first."""
+    key = env.get("RIOT_API_KEY", "").strip()
+    if not key:
+        raise RiotError("RIOT_API_KEY is not set")
+    regions = regions_of(env)
+    home = env.get("RIOT_REGION", "").strip().lower()
+    # A platform override (RIOT_PLATFORM) belongs to the home region only.
+    return [Riot(key, region, env.get("RIOT_PLATFORM", "").strip() if region == home else None)
+            for region in (regions or [home])]
+
+
+def crawl_regions(clients, records, minutes, rejected):
+    """Share the time between the regions. A region that fails doesn't stop the others."""
+    added = 0
+    for number, client in enumerate(clients):
+        deadline = time.monotonic() + minutes * 60 / len(clients)
+        try:
+            added += crawl(client, records, deadline, rejected=rejected)
+        except RiotError as error:
+            if stop_run(error) or len(clients) == 1:
+                raise
+            log(f"::warning::Collecting from {client.region} failed: {error}")
+    return added
+
+
 def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build):
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     records = store.load(cache)
     error_text = None
     try:
-        if riot is None:
-            key = env.get("RIOT_API_KEY", "").strip()
-            if not key:
-                raise RiotError("RIOT_API_KEY is not set")
-            riot = Riot(key, env.get("RIOT_REGION", "").strip().lower(),
-                        env.get("RIOT_PLATFORM", "").strip())
+        clients = [riot] if riot is not None else make_clients(env)
+        home_client = clients[0]
+        home = getattr(home_client, "region", None)
         riot_ids = our_riot_ids(env, joined_riot_ids(env))
-        record_lp(riot, env, riot_ids)
-        record_games(riot, env, riot_ids)
+        record_lp(home_client, env, riot_ids)
+        record_games(home_client, env, riot_ids)
         rejected = []
         try:
-            added = crawl(riot, records, time.monotonic() + minutes * 60, rejected=rejected)
-            log(f"Fetched {added} new matches, {added - len(rejected)} of them ranked.")
+            added = crawl_regions(clients, records, minutes, rejected)
+            log(f"Fetched {added} new matches, {added - len(rejected)} of them ranked"
+                f" ({len(clients)} region{'s' if len(clients) != 1 else ''}).")
         finally:
             if rejected:
                 log(f"Not counted: {rejection_report(rejected)}")
@@ -216,8 +264,8 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
             store.save(cache, records)  # keep what was fetched, even on failure
         if rejected and not any(r.get("boards") for r in records.values()):
             raise RiotError(f"no ranked matches; not counted: {rejection_report(rejected)}")
-        set_number, slices = build_slices(records)
-        publish(output, set_number, slices, now)
+        set_number, slices = build_slices(records, home)
+        publish(output, set_number, slices, now, home)
         log(f"Published {len(slices)} stat slices for set {set_number}.")
         try:
             write_json(output / "gamedata.json", build_gamedata(set_number))

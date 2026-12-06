@@ -68,6 +68,13 @@ stats and the site shows a warning.
 
 Optional variable `RIOT_PLATFORM` (default `na1`, `euw1`, `kr` or `sg2`, from the region).
 
+Optional variable `RIOT_REGIONS`, such as `americas,europe,asia`: the collector then samples each of
+those regions in turn, splitting the time between them (`RIOT_REGION` stays your home region, used for
+your own games and rank). Stats are published for each region and for all of them together, and the
+site gets a Region filter. The same list can be typed into the `regions` box when running Collect
+stats by hand. Without it only your own region is sampled. Patch day arrives at different hours in
+each region, so `RELEASE_HOUR_UTC` in `tools/store.py` has a time per region (approximate).
+
 Phase 2 is done when stats refresh on schedule and show patch and time.
 
 ## Tests

@@ -5,6 +5,9 @@ on:
       minutes:
         description: Minutes to spend fetching (use 3 for a test)
         default: "40"
+      regions:
+        description: "Regions to sample, such as americas,europe,asia (empty: the RIOT_REGIONS variable, or just your own)"
+        default: ""
   schedule:
     - cron: "17 */6 * * *"
 permissions:
@@ -42,6 +45,7 @@ jobs:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
           RIOT_REGION: ${{ secrets.RIOT_REGION }}
           RIOT_PLATFORM: ${{ vars.RIOT_PLATFORM }}
+          RIOT_REGIONS: ${{ inputs.regions || vars.RIOT_REGIONS }}
           RIOT_ID: ${{ secrets.RIOT_ID }}
           FRIEND_RIOT_ID: ${{ secrets.FRIEND_RIOT_ID }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

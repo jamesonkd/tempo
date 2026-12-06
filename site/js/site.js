@@ -9,6 +9,10 @@ import { playPage } from "./play.js";
 
 const $ = (id) => document.getElementById(id);
 const rankLabel = (r) => (r === "all" ? "All sampled" : r[0].toUpperCase() + r.slice(1));
+const REGIONS = { global: "All regions", americas: "Americas", europe: "Europe", asia: "Korea and Japan", sea: "Southeast Asia" };
+const regionLabel = (r) => REGIONS[r] ?? r;
+// Files from before regions existed have none: they hold the one region that was collected.
+const regionOf = (slice) => slice.region ?? "global";
 
 let active = false;
 let renders = 0;
@@ -95,18 +99,26 @@ async function render() {
     const patches = [...new Set(index.slices.map((s) => s.patch))];
     fill($("patch"), patches);
     const inPatch = index.slices.filter((s) => s.patch === $("patch").value);
-    fill($("rank"), inPatch.map((s) => s.rank), rankLabel);
+    // Your own region first, then the others, with the combined view last.
+    const regions = [...new Set(inPatch.map(regionOf))]
+      .sort((a, b) => (b === index.home) - (a === index.home) || (a === "global") - (b === "global"));
+    fill($("region"), regions, regionLabel);
+    $("region").closest("label").hidden = regions.length < 2;
+    const region = $("region").value;
+    const inRegion = inPatch.filter((s) => regionOf(s) === region);
+    fill($("rank"), inRegion.map((s) => s.rank), rankLabel);
     const rank = $("rank").value;
     const older = previousPatch(patches, $("patch").value);
-    const oldSlice = index.slices.find((s) => s.patch === older && s.rank === rank);
+    const oldSlice = index.slices.find((s) => s.patch === older && s.rank === rank && regionOf(s) === region);
     const [stats, before] = await Promise.all([
-      load(inPatch.find((s) => s.rank === rank).file),
+      load(inRegion.find((s) => s.rank === rank).file),
       oldSlice ? load(oldSlice.file) : null,
     ]);
     if (stale()) return;
 
     meta.textContent =
       `Patch ${stats.patch} · ${stats.matches} matches` +
+      (regions.length > 1 ? ` · ${regionLabel(region)}` : "") +
       (rank === "all" ? "" : ` from ${rankLabel(rank)}`) +
       ` · Updated ${when(stats.updated)}` + (stats.early ? " · Early data" : "");
     const notice = $("old-patch");
@@ -157,6 +169,7 @@ window.addEventListener("hashchange", async (event) => {
 });
 $("patch").onchange = render;
 $("rank").onchange = render;
+$("region").onchange = render;
 $("old-patch").querySelector("button").onclick = () => {
   $("patch").selectedIndex = 0;  // newest first
   render();

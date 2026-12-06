@@ -476,3 +476,61 @@ class OurRiotIdsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegionTests(unittest.TestCase):
+    def setUp(self):
+        quiet = mock.patch.object(collect, "log")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def test_region_comes_from_the_start_of_the_match_id(self):
+        self.assertEqual(store.region_of("NA1_123"), "americas")
+        self.assertEqual(store.region_of("EUW1_9"), "europe")
+        self.assertEqual(store.region_of("KR_77"), "asia")
+        self.assertIsNone(store.region_of("MYSTERY_1"))
+
+    def test_patch_day_arrives_earlier_in_korea(self):
+        five_am = datetime.datetime(2026, 12, 15, 5, tzinfo=datetime.timezone.utc).timestamp() * 1000
+        self.assertEqual(store.scheduled_patch(19, five_am, "asia"), "19.2")
+        self.assertEqual(store.scheduled_patch(19, five_am, "americas"), "19.1")
+
+    def test_regions_list_puts_home_first_without_repeats(self):
+        env = {"RIOT_REGION": "americas", "RIOT_REGIONS": "europe, asia,americas"}
+        self.assertEqual(collect.regions_of(env), ["americas", "europe", "asia"])
+        self.assertEqual(collect.regions_of({"RIOT_REGION": "europe"}), ["europe"])
+
+    def test_one_region_publishes_only_global(self):
+        records = {r["id"]: r for r in (store.compact(match(f"NA1_{i}"), "master") for i in range(3))}
+        _, slices = collect.build_slices(records, "americas")
+        self.assertEqual({region for _, region, _ in slices}, {"global"})
+
+    def test_several_regions_publish_each_and_global(self):
+        records = {r["id"]: r for r in (
+            store.compact(match(f"{prefix}_{i}"), "master")
+            for prefix in ("NA1", "KR") for i in range(3))}
+        _, slices = collect.build_slices(records, "americas")
+        self.assertEqual({region for _, region, _ in slices}, {"global", "americas", "asia"})
+        self.assertEqual(slices["16.3", "global", "all"]["matches"], 6)
+        self.assertEqual(slices["16.3", "asia", "all"]["matches"], 3)
+
+    def test_a_failing_region_does_not_stop_the_others(self):
+        class Region(FakeRiot):
+            def __init__(self, region, ids, fail=None):
+                super().__init__(ids, fail)
+                self.region = region
+
+        working = Region("asia", ["KR_1"])
+        records = {}
+        added = collect.crawl_regions(
+            [Region("americas", ["NA1_1"], RiotError("down", 500)), working], records, 1, [])
+        self.assertEqual(added, 1)
+        self.assertIn("KR_1", records)
+
+    def test_a_key_error_stops_every_region(self):
+        class Region(FakeRiot):
+            region = "americas"
+
+        with self.assertRaises(RiotError):
+            collect.crawl_regions([Region(["NA1_1"], RiotError("expired", 403)), Region(["NA1_2"])],
+                                  {}, 1, [])
