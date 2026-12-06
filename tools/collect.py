@@ -111,7 +111,8 @@ def build_slices(records):
     for patch in sorted({r["patch"] for r in ranked}, key=store.patch_key, reverse=True):
         in_patch = [r for r in ranked if r["patch"] == patch]
         # Worked out once from every rank: more boards give a surer answer.
-        champion_traits = traits.champion_traits([b for r in in_patch for b in r["boards"]])
+        champion_traits = {**traits.champion_traits([b for r in in_patch for b in r["boards"]]),
+                           **traits.known_traits(set_number)}
         for rank in ("all", *TIERS):
             chosen = [r for r in in_patch if rank in ("all", r["rank"])]
             if chosen:

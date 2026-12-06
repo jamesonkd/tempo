@@ -6,11 +6,24 @@ the champions whose presence explains those counts. A trait that can't be explai
 left out rather than guessed.
 """
 import collections
+import json
+from pathlib import Path
 
+KNOWN = Path(__file__).with_name("known_traits_{}.json")
 MIN_CHAMPION_BOARDS = 30  # rarer champions can't be judged
 MIN_ACTIVE_BOARDS = 20
 MAX_WRONG = 0.04          # share of a trait's boards the answer may fail to explain
 RIDGE = 1.0
+
+
+def known_traits(set_number, folder=None):
+    """Traits written down from the game files for a set, or {} if we have none. These win over
+    the solved ones: the solver can miss a trait that few boards reach, or pick up a wrong one."""
+    path = Path(str(KNOWN).format(set_number)) if folder is None else Path(folder) / f"known_traits_{set_number}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("champions", {})
+    except (OSError, ValueError):
+        return {}
 
 
 def solve(matrix, vector):

@@ -269,6 +269,21 @@ class ChampionTraitTests(unittest.TestCase):
         self.assertNotIn("Noise", {t for values in found.values() for t in values})
 
 
+class KnownTraitTests(unittest.TestCase):
+    def test_written_down_traits_are_read_and_a_missing_set_gives_none(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "known_traits_7.json").write_text(
+                json.dumps({"set": 7, "champions": {"A": ["Red"]}}), encoding="utf-8")
+            self.assertEqual(traits.known_traits(7, folder), {"A": ["Red"]})
+            self.assertEqual(traits.known_traits(8, folder), {})
+
+    def test_the_set_19_table_covers_every_champion_with_real_traits(self):
+        table = traits.known_traits(19)
+        self.assertEqual(len(table), 94)
+        self.assertEqual(sorted(table["DA_Sona19"]),
+                         sorted(["DA_Sona19_UniqueTrait", "DA_Collab19"]))
+
+
 class RejectionTests(unittest.TestCase):
     def test_either_queue_spelling_counts(self):
         game = match("M")
