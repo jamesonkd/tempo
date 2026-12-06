@@ -69,6 +69,19 @@ def headline_trait(boards):
     return max(sorted(traits), key=traits.get, default=None)
 
 
+def runs_trait(board, trait):
+    """True if the board plays the trait properly: at least half way up its levels.
+
+    A trait with three or more levels (Juggernaut at 2, 4, 6 units) is only the board's
+    plan from its second level up; the first is usually a by-product of other units.
+    """
+    for t in board["traits"]:
+        if t["id"] == trait:
+            needed = max(1, -(-(t.get("total") or 1) // 2))
+            return t["tier"] >= needed
+    return False
+
+
 def split_by_trait(boards, depth=0):
     """Keep only boards that really run the trait the comp is named after.
 
@@ -81,8 +94,8 @@ def split_by_trait(boards, depth=0):
     trait = headline_trait(boards)
     if trait is None:
         return [boards]
-    has = [b for b in boards if any(t["id"] == trait and t["tier"] > 0 for t in b["traits"])]
-    rest = [b for b in boards if not any(t["id"] == trait and t["tier"] > 0 for t in b["traits"])]
+    has = [b for b in boards if runs_trait(b, trait)]
+    rest = [b for b in boards if not runs_trait(b, trait)]
     kept = [has] if len(has) >= MIN_COMP_BOARDS else []
     if rest and depth < 3 and len(has) >= MIN_COMP_BOARDS:
         kept += split_by_trait(rest, depth + 1)

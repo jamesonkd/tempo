@@ -22,3 +22,11 @@ class TraitSplitTests(unittest.TestCase):
         parts = aggregate.split_by_trait(
             [self.board(2, ["Classical"]) for _ in range(40)] + [self.board(6, ["Other"]) for _ in range(25)])
         self.assertEqual(sorted(len(p) for p in parts), [25, 40])
+
+
+    def test_the_lowest_level_of_a_long_trait_does_not_count(self):
+        def board(tier):
+            return {"placement": 4, "level": 9, "units": [{"id": "A", "items": [], "stars": 1}],
+                    "traits": [{"id": "Jugg", "tier": tier, "total": 3, "count": 2}]}
+        parts = aggregate.split_by_trait([board(2) for _ in range(30)] + [board(1) for _ in range(10)])
+        self.assertEqual([len(p) for p in parts], [30])
