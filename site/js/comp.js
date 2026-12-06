@@ -416,6 +416,7 @@ function guideArea({ comp, stats, game }) {
       parts.length ? panel("Carousel priority",
         el("div", { className: "priority" }, ...parts.map((p) => tile(game?.items, p, "medium"))),
         el("p", { className: "muted small", textContent: "Item parts for this comp, carry first." })) : null,
+      draft ? null : lockedUnits(comp, game),
       draft ? null : augmentPanel(comp, game, style, augments),
       draft ? null : emblemPanel(comp, game));
 
@@ -485,7 +486,6 @@ export function compPage({ stats, before, game, id }) {
       difficultyMark(comp, game), trend(comp, before)),
     el("div", { className: "card" }, statBlock(comp)),
     synergies(comp, game),
-    lockedUnits(comp, game),
     guideArea({ comp, stats, game }),
     el("h2", { textContent: "Items on top-4 boards" }),
     built.length

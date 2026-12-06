@@ -581,3 +581,86 @@ svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
 .board-tile .lock { top: 20%; right: 12%; bottom: auto; }
 .back-comp { align-self: flex-start; padding: 7px 16px; background: var(--accent); border-radius: 999px; color: var(--on-accent); font-size: 14px; font-weight: 700; text-decoration: none; }
 .back-comp:hover { filter: brightness(1.1); }
+
+/* Movement: pages and cards easing in, a lift on hover, bars that grow.
+   Everything here is skipped when the device asks for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+  @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* Each page eases in; lists and grids follow one after another. */
+  #view > * { animation: rise .45s cubic-bezier(.2, .7, .2, 1) backwards; }
+  #view > :nth-child(2) { animation-delay: 40ms; }
+  #view > :nth-child(3) { animation-delay: 80ms; }
+  #view > :nth-child(n+4) { animation-delay: 120ms; }
+  .comps > li, .games > li, .grid > .card, .builds > li, .mine-stats > *, .mine-body > .card, .records > * {
+    animation: rise .5s cubic-bezier(.2, .7, .2, 1) backwards;
+  }
+  .comps > li:nth-child(1), .games > li:nth-child(1), .grid > .card:nth-child(1), .builds > li:nth-child(1), .mine-stats > :nth-child(1), .records > :nth-child(1) { animation-delay: 60ms; }
+  .comps > li:nth-child(2), .games > li:nth-child(2), .grid > .card:nth-child(2), .builds > li:nth-child(2), .mine-stats > :nth-child(2), .records > :nth-child(2) { animation-delay: 110ms; }
+  .comps > li:nth-child(3), .games > li:nth-child(3), .grid > .card:nth-child(3), .builds > li:nth-child(3), .mine-stats > :nth-child(3), .records > :nth-child(3) { animation-delay: 160ms; }
+  .comps > li:nth-child(4), .games > li:nth-child(4), .grid > .card:nth-child(4), .builds > li:nth-child(4), .mine-stats > :nth-child(4), .records > :nth-child(4) { animation-delay: 210ms; }
+  .comps > li:nth-child(5), .games > li:nth-child(5), .grid > .card:nth-child(5), .builds > li:nth-child(5), .mine-stats > :nth-child(5), .records > :nth-child(5) { animation-delay: 260ms; }
+  .comps > li:nth-child(n+6), .games > li:nth-child(n+6), .grid > .card:nth-child(n+6), .builds > li:nth-child(n+6), .mine-stats > :nth-child(n+6), .records > :nth-child(n+6) { animation-delay: 300ms; }
+
+  .board .slot .tile { animation: pop .45s cubic-bezier(.2, .8, .3, 1.2) backwards; }
+  .board .slot:nth-child(3n) .tile { animation-delay: 80ms; }
+  .board .slot:nth-child(3n+1) .tile { animation-delay: 140ms; }
+  .board .slot:nth-child(3n+2) .tile { animation-delay: 200ms; }
+
+  /* Charts: bars grow up from the baseline, lines draw in. */
+  svg.chart .bar { transform-box: fill-box; transform-origin: bottom; animation: grow .7s cubic-bezier(.2, .7, .2, 1) backwards; }
+  svg.chart .bar.p2 { animation-delay: 60ms; } svg.chart .bar.p3 { animation-delay: 120ms; } svg.chart .bar.p4 { animation-delay: 180ms; }
+  svg.chart .bar.p5 { animation-delay: 240ms; } svg.chart .bar.p6 { animation-delay: 300ms; } svg.chart .bar.p7 { animation-delay: 360ms; } svg.chart .bar.p8 { animation-delay: 420ms; }
+  svg.chart .line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.1s ease-out .15s forwards; }
+  svg.chart .area { animation: fade .9s ease .5s backwards; }
+
+  /* Things respond when you touch them. */
+  .comps > li, .tile, .stat-tile, .record, .pager button, .tabs a, .tabs button, #nav a, button, .play-link, .back-comp {
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease, filter .18s ease;
+  }
+  button:active, .back-comp:active, .play-link:active { transform: scale(.97); }
+  #nav a svg { transition: transform .2s ease; }
+  .page-fade { animation: fade .3s ease; }
+
+  /* Pages slide in from the side you are heading towards. */
+  @keyframes from-right { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+  @keyframes from-left { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+  body[data-nav="forward"] #view > :nth-child(-n+3) { animation-name: from-right; }
+  body[data-nav="back"] #view > :nth-child(-n+3) { animation-name: from-left; }
+
+  /* Tier badges pop in; S gets one shine across it. */
+  @keyframes badge-pop { 0% { opacity: 0; transform: scale(.5); } 70% { transform: scale(1.12); } 100% { opacity: 1; transform: none; } }
+  @keyframes shine { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(260%) skewX(-20deg); } }
+  .badge[class*="tier-"] { animation: badge-pop .45s cubic-bezier(.2, .8, .3, 1.2) .25s backwards; }
+  .badge.tier-S { position: relative; overflow: hidden; }
+  .badge.tier-S::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .65), transparent); animation: shine .9s ease .8s 1 backwards; }
+
+  /* Padlock wiggles on hover; the unlock card scales in; the Play button pulses once. */
+  @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 60% { transform: rotate(12deg); } }
+  .tile .lock:hover svg { animation: wiggle .5s ease; }
+  .unlock-card { animation: pop .18s ease-out; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(196, 181, 253, .7); } to { box-shadow: 0 0 0 14px rgba(196, 181, 253, 0); } }
+  .play-link { animation: pulse 1.1s ease-out .7s 2; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .comps > li:hover { transform: translateY(-3px); border-color: var(--line2); box-shadow: 0 14px 36px rgba(0, 0, 0, .45), var(--edge-light); }
+  .comp .units .unit:hover .tile { transform: translateY(-3px) scale(1.07); }
+  .stat-tile:hover, .record:hover { transform: translateY(-2px); }
+  #nav a:hover svg { transform: scale(1.14) rotate(-4deg); }
+  .pager button:hover:not(:disabled) { transform: translateY(-1px); }
+  .tabs a:hover { transform: translateY(-1px); }
+}
+
+/* In the Play view the unlock list stays small: the board is the main thing. */
+.play .unlocks h3, .comp-side .unlocks h3 { margin-bottom: 6px; font-size: 11px; }
+.play .unlocks ul, .comp-side .unlocks ul { gap: 6px; margin: 0; }
+.play .unlocks li, .comp-side .unlocks li { gap: 8px; }
+.play .unlocks .tile, .comp-side .unlocks .tile { --size: 28px; }
+.play .unlocks li b, .comp-side .unlocks li b { font-size: 13px; line-height: 1.2; }
+.play .unlocks li span, .comp-side .unlocks li span { font-size: 12px; line-height: 1.3; }
+.play .unlocks small, .comp-side .unlocks small { display: none; }

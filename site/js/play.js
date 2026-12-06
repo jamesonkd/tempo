@@ -50,7 +50,6 @@ export function playPage({ stats, game, id }) {
         style ? el("span", { className: "style-tag", textContent: style }) : null,
         back),
       synergies(comp, game),
-      lockedUnits(comp, game),
       el("div", { className: "play-main" },
         el("section", { className: "card panel play-board" },
           board({ comp, stats, game, positions: layout(comp, game, guide?.board) })),
@@ -66,6 +65,7 @@ export function playPage({ stats, game, id }) {
         parts.length ? block("Take first",
           el("div", { className: "priority" }, ...parts.map((p) => tile(game?.items, p, "medium"))))
           : null,
+        lockedUnits(comp, game),
         augmentPanel(comp, game, style, guide?.augments ?? [])));
   };
 

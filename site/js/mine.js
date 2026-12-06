@@ -172,7 +172,7 @@ function rankChart(entries) {
     svg("text", { class: "tick", x: MARGIN.left, y: height - 6 }, day(t0)),
     svg("text", { class: "tick", x: W - MARGIN.right, y: height - 6, "text-anchor": "end" }, day(points.at(-1).at)),
     svg("path", { class: "area", d: `${linePath(line)} L${xs.at(-1)} ${bottom} L${xs[0]} ${bottom} Z` }),
-    svg("path", { class: "line", d: linePath(line) }),
+    svg("path", { class: "line", pathLength: 1, d: linePath(line) }),
     svg("circle", { class: "dot", cx: xs.at(-1), cy: y(points.at(-1).value), r: 4.5 }));
   const wrap = el("div", { className: "chart-wrap" }, chart);
   follow(wrap, chart, xs, bottom, (i) => ({ head: rankLabel(points[i].entry),
@@ -199,7 +199,7 @@ function placementChart(games) {
   chart.append(
     svg("text", { class: "tick", x: MARGIN.left, y: height - 6 }, day(recent[0].time)),
     svg("text", { class: "tick", x: W - MARGIN.right, y: height - 6, "text-anchor": "end" }, day(recent.at(-1).time)),
-    svg("path", { class: "line", d: linePath(rolling.map((v, i) => [xs[i], y(v)])) }),
+    svg("path", { class: "line", pathLength: 1, d: linePath(rolling.map((v, i) => [xs[i], y(v)])) }),
     ...recent.map((g, i) => svg("circle", { class: "dot small", cx: xs[i], cy: y(place(g)), r: 4 })));
   const wrap = el("div", { className: "chart-wrap" }, chart);
   follow(wrap, chart, xs, bottom, (i) => ({ head: `${ordinal(place(recent[i]))} place`,

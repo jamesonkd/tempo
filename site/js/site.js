@@ -29,6 +29,26 @@ function fill(select, values, label = (v) => v) {
   if (values.includes(previous)) select.value = previous;
 }
 
+// Numbers count up from zero when they appear. The real text is always put back at the end.
+function countUp(root) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const node of root.querySelectorAll(".stats dd, .stat-tile b, .record b")) {
+    const text = node.textContent.trim();
+    const [, whole, decimals = "", suffix] = text.match(/^(\d+)(?:\.(\d+))?(%?)$/) ?? [];
+    if (whole === undefined) continue;
+    const target = Number(`${whole}.${decimals || 0}`);
+    const places = decimals.length;
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / 700);
+      node.textContent = t === 1 ? text : `${(target * (1 - (1 - t) ** 3)).toFixed(places)}${suffix}`;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    node.textContent = `${(0).toFixed(places)}${suffix}`;
+    requestAnimationFrame(step);
+  }
+}
+
 async function render() {
   if (!active) return;
   const turn = ++renders;
@@ -103,6 +123,7 @@ async function render() {
         : page === "tiers" ? tierPage({ ...context, tab: argument })
         : page === "builds" ? buildsPage({ ...context, id: argument, extra, origin })
         : compList({ ...context, base: "#/comp/" })));
+    countUp(view);
   } catch (error) {
     console.error(error);
     if (!stale()) {
@@ -127,6 +148,8 @@ window.addEventListener("hashchange", async (event) => {
   if (/^#\/(comp|play)\//.test(left)) origin = left;
   else if (!(left.startsWith("#/builds") && here.startsWith("#/builds"))) origin = null;
   const back = trail.at(-1)?.page === here ? trail.pop() : null;
+  // Pages slide in from the side you are heading towards.
+  document.body.dataset.nav = back ? "back" : "forward";
   if (!back) trail.push({ page: pageOf(event.oldURL), scroll: window.scrollY });
   window.scrollTo(0, 0);
   await render();
