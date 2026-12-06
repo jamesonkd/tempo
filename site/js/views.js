@@ -101,6 +101,19 @@ export function trend(comp, before) {
   return el("span", { className: `trend ${direction}`, textContent: text });
 }
 
+// One active trait as the game draws it: a hexagon in the tier's color with the number of units.
+// With a label it is the full badge; without one it is the small version for lists.
+export function synergyBadge(game, t, { label = true } = {}) {
+  const name = nameIn(game?.traits, t.id);
+  // The game's own color once the collector has recorded it; until then, by level.
+  const tone = t.color ?? (t.count === 1 ? "unique"
+    : ["bronze", "silver", "gold", "prismatic"][Math.min(t.tier, 4) - 1]);
+  return el("li", { className: `synergy ${tone}${label ? "" : " compact"}`, title: `${t.count} ${name}` },
+    tile(game?.traits, t.id, "small"),
+    el("b", { textContent: t.count }),
+    label ? el("span", { textContent: name }) : null);
+}
+
 // Up to three units that are usually built: the carry first, then the most consistent.
 export function builtUnits(comp) {
   const rate = (u) => u.topItems[0].boards / u.highBoards;
@@ -168,7 +181,9 @@ function compRow({ comp, letter, label, stats, before, game, base }) {
         wantedEmblem(comp) ? el("span", { className: "style-tag",
           textContent: `Wants ${nameIn(game?.items, wantedEmblem(comp).id)}` }) : null,
         trend(comp, before)),
-      traitChips(game, comp),
+      comp.traits?.length
+        ? el("ul", { className: "synergy-row" },
+          ...comp.traits.map((t) => synergyBadge(game, t, { label: false }))) : null,
       el("div", { className: "units" }, ...byCost(game, comp.units).map((u) =>
         championLink(u.id, unitFigure(game, u.id, {
           items: built.has(u.id) ? itemsFor(u, stats).items : [],

@@ -364,7 +364,7 @@ body.playing main { width: auto; max-width: none; margin: 0; padding: 10px max(1
 @media (min-width: 1300px) and (min-height: 980px) { .play-side, .play-head, .play > .synergies, .play-main .panel:not(.play-board) { zoom: 1.45; } }
 
 /* Finding comps by champion. */
-.finder { position: relative; flex: 1 1 220px; min-width: 0; }
+.finder { position: relative; flex: 0 1 270px; min-width: 180px; }
 .finder input { width: 100%; }
 .suggest { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; padding: 4px; background: #1a1a22; border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
 .suggest[hidden] { display: none; }
@@ -449,3 +449,89 @@ svg.chart .hair { stroke: var(--line2); stroke-width: 1; pointer-events: none; }
 .game-body { flex: 1; min-width: 0; }
 .game-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
 .game-head h4 { margin: 0; font-size: 15px; }
+
+/* The traits a comp has active, small, in the comp list. */
+.synergy-row { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.synergy.compact { display: inline-flex; align-items: center; }
+.synergy.compact .tile.small { --size: 26px; height: 29px; }
+.synergy.compact .tile.small img { inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); }
+.synergy.compact b { min-width: 0; margin-left: -3px; padding: 2px 6px 2px 5px; font-size: 12px; }
+
+/* My games, kept light: smaller tiles and rows, charts side by side. */
+.mine-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 8px 0; }
+.stat-tile { padding: 8px 12px; border-radius: 12px; }
+.stat-tile b { font-size: 20px; }
+.chart-card, .grid.two > .card { margin: 8px 0; padding: 12px 14px; }
+.card.game { padding: 8px 12px; gap: 10px; }
+.card.game .badge { width: 32px; height: 32px; font-size: 16px; }
+.game-head { margin-bottom: 4px; }
+.game .units { gap: 4px; }
+.game .unit { width: 40px; gap: 1px; }
+.game .unit .name { display: none; }
+.game .unit .tile { --size: 34px; }
+.game .unit .items .tile.small { --size: 12px; }
+.games { gap: 6px; }
+.list-head .filters { margin-top: 0; }
+@media (min-width: 701px) { .list-head .filters { flex-wrap: nowrap; justify-content: flex-end; min-width: 0; } .list-head .filters select { flex: 0 0 auto; } }
+
+/* My games, polished: one typeface, even spacing, equal-height cards, quiet headings. */
+#view .mine-stats, #view .grid.two, #view .games { margin: 0; }
+#view .grid.two > .card, #view .chart-card, #view .card:not(.game) { margin: 0; }
+.grid.two { align-items: stretch; gap: 14px; }
+.grid.two > .card { display: flex; flex-direction: column; }
+.grid.two > .card > .chart-wrap, .grid.two > .card > .records { margin-top: auto; margin-bottom: auto; }
+.chart-card h3, .card > h3 { margin: 0 0 12px; padding: 0; border: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.stat-tile { padding: 14px 16px; gap: 4px; border-radius: 14px; }
+.stat-tile .label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.stat-tile b { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+svg.chart .tick, svg.chart .value, .mine-table td, .records dd { font-family: inherit; font-variant-numeric: tabular-nums; }
+svg.chart .tick { font-size: 11px; }
+svg.chart .grid { stroke: rgba(255, 255, 255, .07); }
+.records { gap: 10px 16px; }
+.records dd { font-size: 15px; font-weight: 600; }
+.mine-table th { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.mine-table td { padding: 9px 8px; font-size: 14px; }
+.mine-table tr:last-child td { border-bottom: 0; }
+.mine-table a, .game-head h4 a { color: var(--accent); font-weight: 700; text-decoration: none; }
+.mine-table a:hover, .game-head h4 a:hover { color: var(--text); }
+.card .muted-note, .card > small, .card > p { color: var(--muted); font-size: 12px; }
+.card.game { border-radius: 12px; }
+.mine-body { display: flex; flex-direction: column; gap: 14px; }
+.mine-body > .games { gap: 8px; }
+.mine-stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+
+/* My games, with some colour: a game-UI display face, a hue per stat, bars coloured by place. */
+.mine-body, #view > h1:has(+ .mine-body), .mine-stats { --display: "Chakra Petch", Outfit, system-ui, sans-serif; }
+.stat-tile { position: relative; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--hue) 22%, transparent), rgba(255, 255, 255, .04) 70%); border-color: color-mix(in srgb, var(--hue) 40%, var(--line)); }
+.stat-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--hue); }
+.stat-tile b { font-family: var(--display); font-size: 30px; font-weight: 700; line-height: 1.1; color: var(--hue); }
+.stat-tile b.better { color: var(--good); }
+.stat-tile b.worse { color: var(--bad); }
+.stat-tile .label { color: color-mix(in srgb, var(--hue) 55%, var(--text)); }
+.k-rank { --hue: #fbbf24; } .k-games { --hue: #60a5fa; } .k-average-place { --hue: #a78bfa; } .k-top-4 { --hue: #34d399; } .k-wins { --hue: #f472b6; }
+.chart-card h3, .card > h3 { display: flex; align-items: center; gap: 8px; color: var(--text); font-family: var(--display, inherit); font-size: 13px; letter-spacing: .1em; }
+.chart-card h3::before, .card > h3::before { content: ""; width: 4px; height: 14px; border-radius: 2px; background: linear-gradient(var(--accent), #60a5fa); }
+svg.chart .bar.p1 { fill: #fbbf24; } svg.chart .bar.p2 { fill: #a3e635; } svg.chart .bar.p3 { fill: #34d399; } svg.chart .bar.p4 { fill: #2dd4bf; }
+svg.chart .bar.p5 { fill: #fb923c; } svg.chart .bar.p6 { fill: #f87171; } svg.chart .bar.p7 { fill: #ef4444; } svg.chart .bar.p8 { fill: #be3a5a; }
+svg.chart .line { stroke: #a78bfa; stroke-width: 2.5; }
+svg.chart .area { fill: #a78bfa; fill-opacity: .16; }
+svg.chart .dot { fill: #c4b5fd; }
+svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
+.records dd, .mine-table td:not(:first-child) { font-family: var(--display, inherit); font-weight: 600; }
+.mine-table th { color: #c4b5fd; }
+.card.game { border-left: 3px solid var(--line2); }
+.card.game:has(.tier-S) { border-left-color: #ff7b7b; } .card.game:has(.tier-A) { border-left-color: #ffb36b; } .card.game:has(.tier-B) { border-left-color: #ffe07a; }
+.card.game:has(.tier-C) { border-left-color: #a5e27c; } .card.game:has(.tier-D) { border-left-color: #8fc7ff; }
+.card.game .badge { font-family: var(--display, inherit); font-weight: 700; }
+.game-head h4 { font-family: var(--display, inherit); font-weight: 600; letter-spacing: .01em; }
+.mine-body .unit small, .mine-body .unit .score { font-family: var(--display, inherit); font-weight: 600; color: var(--accent); }
+.records { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 0; }
+.record { --hue: #a78bfa; display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; background: color-mix(in srgb, var(--hue) 12%, transparent); border-left: 3px solid var(--hue); border-radius: 10px; }
+.record.good { --hue: #34d399; } .record.bad { --hue: #f87171; } .record.gold { --hue: #fbbf24; }
+.record b { font-family: var(--display, inherit); font-size: 24px; font-weight: 700; line-height: 1.1; color: var(--hue); }
+.record span { font-size: 13px; }
+.record small { color: var(--muted); font-size: 12px; }
+.records { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.record.blue { --hue: #a78bfa; }
+@media (max-width: 420px) { .records { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.record.pink { --hue: #f472b6; }

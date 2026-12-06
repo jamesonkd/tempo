@@ -222,6 +222,17 @@ class CompDetailTests(unittest.TestCase):
         self.assertEqual(aggregate.trait_colors([board(4, 6, 4), board(5, 8, 4)]),
                          {("T", 6): "gold", ("T", 8): "prismatic"})
 
+    def test_trait_colors_recognize_the_five_style_scheme_without_a_chromatic_trait(self):
+        def board(style, count, total, trait="T"):
+            return {"traits": [{"id": trait, "count": count, "tier": 1, "style": style,
+                                "total": total}]}
+
+        # What Set 19 sends: a 3 only on single-level traits, and 4 for gold.
+        colors = aggregate.trait_colors(
+            [board(1, 2, 3), board(2, 4, 3), board(4, 6, 3), board(3, 1, 1, "Solo")])
+        self.assertEqual(colors, {("T", 2): "bronze", ("T", 4): "silver", ("T", 6): "gold",
+                                  ("Solo", 1): "unique"})
+
     def test_item_suggestions_skip_item_parts(self):
         boards = [{"placement": 1, "level": 8, "traits": [], "units": [
             {"id": "A", "stars": 2, "items": ["DA_Component_RecurveBow", "DA_Sword",

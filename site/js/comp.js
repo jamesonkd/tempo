@@ -6,8 +6,8 @@ import {
 import { listGuides, myId, saveGuide } from "./guides.js";
 import { TIERS } from "./tiers.js";
 import {
-  builtUnits, byCost, championLink, chip, compTitle, difficultyMark, el, itemLink, note, statBlock, tile,
-  trend, unitFigure,
+  builtUnits, byCost, championLink, chip, compTitle, difficultyMark, el, itemLink, note, statBlock,
+  synergyBadge, tile, trend, unitFigure,
 } from "./views.js";
 
 const COLUMNS = 7;
@@ -444,17 +444,7 @@ export function synergies(comp, game) {
   return el("div", { className: "card synergies" },
     el("h3", { textContent: "Synergies" }),
     rows.length
-      ? el("ul", {}, ...rows.map((t) => {
-          const name = nameIn(game?.traits, t.id);
-          // The game's own color once the collector has recorded it; until then, by level.
-          const tone = t.color ?? (t.count === 1 ? "unique"
-            : ["bronze", "silver", "gold", "prismatic"][Math.min(t.tier, 4) - 1]);
-          const badge = el("li", { className: `synergy ${tone}`, title: `${t.count} ${name}` },
-            tile(game?.traits, t.id, "small"),
-            el("b", { textContent: t.count }),
-            el("span", { textContent: name }));
-          return badge;
-        }))
+      ? el("ul", {}, ...rows.map((t) => synergyBadge(game, t)))
       : el("p", { className: "muted small",
           textContent: "Synergies appear after the next collector run." }));
 }

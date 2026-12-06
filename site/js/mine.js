@@ -8,7 +8,9 @@ import { listLpHistory, listMyGames } from "./guides.js";
 const QUEUES = { 1100: "Ranked", 1090: "Normal", 1130: "Hyper Roll", 1160: "Double Up" };
 const queueName = (queue) => QUEUES[queue] ?? "Other";
 // Remembered while moving around.
-const state = { player: "", queue: "", shown: 30 };
+const FIRST = 10;  // games shown at first, then five more each time
+const MORE = 5;
+const state = { player: "", queue: "", shown: FIRST };
 
 // Double Up is played in pairs: places 1-2 are first, 3-4 second, and so on.
 const doubleUp = (g) => g.queue === 1160;
@@ -76,8 +78,11 @@ function svg(tag, attributes = {}, ...children) {
 let W = 640;
 const MARGIN = { left: 92, right: 18, top: 14, bottom: 26 };
 function sizeCharts() {
-  W = Math.max(300, Math.min(640, document.documentElement.clientWidth - 64));
-  MARGIN.left = W < 500 ? 84 : 92;
+  // Two charts sit side by side when there is room (see ".grid.two"), less the card's padding.
+  const room = document.getElementById("view")?.clientWidth || document.documentElement.clientWidth - 32;
+  const column = room >= 620 ? (room - 12) / 2 : room;
+  W = Math.round(Math.max(280, Math.min(640, column - 32)));
+  MARGIN.left = W < 420 ? 80 : 92;
 }
 
 // A vertical line that follows the pointer to the nearest point, with a readout beside it.
@@ -146,7 +151,7 @@ function rankChart(entries) {
         : "Your rank graph starts once you have a ranked standing: the collector records it at " +
           "each run, and only when it changes." }));
   }
-  const height = 230;
+  const height = 190;
   const bottom = height - MARGIN.bottom;
   const low = Math.min(...points.map((p) => p.value));
   const high = Math.max(...points.map((p) => p.value));
@@ -181,7 +186,7 @@ function placementChart(games) {
   const recent = games.slice(-50);
   if (recent.length < 3) return null;
   const top = Math.max(...recent.map(size));
-  const height = 220;
+  const height = 190;
   const bottom = height - MARGIN.bottom;
   const x = (i) => MARGIN.left + (i / Math.max(recent.length - 1, 1)) * (W - MARGIN.left - MARGIN.right);
   const y = (p) => MARGIN.top + ((p - 1) / (top - 1)) * (bottom - MARGIN.top);
@@ -233,7 +238,7 @@ function spread(games) {
       const right = middle + 12;
       const topY = base - tall;
       const r = Math.min(4, tall);
-      chart.append(svg("path", { class: "bar",
+      chart.append(svg("path", { class: `bar p${i + 1}`,
         d: `M${left} ${base} V${topY + r} Q${left} ${topY} ${left + r} ${topY} H${right - r} Q${right} ${topY} ${right} ${topY + r} V${base} Z` }),
       svg("text", { class: "value", x: middle, y: topY - 6, "text-anchor": "middle" }, count));
     }
@@ -251,14 +256,13 @@ function spread(games) {
     hit.addEventListener("pointerleave", () => { tip.hidden = true; });
     chart.append(hit);
   });
-  return el("section", { className: "card chart-card" }, el("h3", { textContent: "Where you finish" }), wrap,
-    table(["Place", "Games", "Share"], counts.map((c, i) => [ordinal(i + 1), c, percent(c / games.length)])));
+  return el("section", { className: "card chart-card" }, el("h3", { textContent: "Where you finish" }), wrap);
 }
 
 // ---------- numbers ----------
 
 function tile3(label, value, detail, tone = "") {
-  return el("div", { className: "stat-tile" },
+  return el("div", { className: `stat-tile k-${label.toLowerCase().replace(/\W+/g, "-")}` },
     el("span", { className: "label", textContent: label }),
     el("b", { className: tone, textContent: value }),
     detail ? el("small", { textContent: detail }) : null);
@@ -301,16 +305,25 @@ function records(games) {
   const wins = runs(games, (g) => place(g) === 1);
   const low = runs(games, (g) => !isTop(g));
   const length = games.filter((g) => g.duration).map((g) => g.duration);
+  const week = 7 * 24 * 3600 * 1000;
+  const since = Date.now() - week;
+  const thisWeek = games.filter((g) => g.time >= since).length;
+  const lastWeek = games.filter((g) => g.time < since && g.time >= since - week).length;
   const rows = [
-    ["Top 4 streak", top.now ? `${top.now} now · best ${top.best}` : `best ${top.best}`],
-    ["Bottom 4 streak", low.now ? `${low.now} now` : "none now"],
-    ["Win streak", `best ${wins.best}`],
-    ["Average level", average(games.map((g) => g.level)).toFixed(1)],
-    length.length ? ["Average game", `${Math.round(average(length) / 60)} min`] : null,
-  ].filter(Boolean);
+    ["Top 4 streak", top.now, `best ${top.best}`, "good"],
+    ["Bottom 4 streak", low.now, `best ${low.best}`, "bad"],
+    ["Best win streak", wins.best, wins.now ? `${wins.now} now` : "", "gold"],
+    ["Games this week", thisWeek, `${lastWeek} the week before`, "blue"],
+    ["Average level", average(games.map((g) => g.level)).toFixed(1), "", ""],
+    length.length ? ["Average game", `${Math.round(average(length) / 60)}`, "minutes", ""]
+      : ["Worst finish", ordinal(Math.max(...games.map(place))), "", ""],
+  ];
   return el("section", { className: "card" }, el("h3", { textContent: "Streaks and records" }),
-    el("dl", { className: "records" }, ...rows.flatMap(([label, value]) =>
-      [el("dt", { textContent: label }), el("dd", { textContent: value })])));
+    el("div", { className: "records" }, ...rows.map(([label, value, detail, tone]) =>
+      el("div", { className: `record ${tone}` },
+        el("b", { textContent: value }),
+        el("span", { textContent: label }),
+        detail ? el("small", { textContent: detail }) : null))));
 }
 
 // ---------- comps and champions ----------
@@ -392,7 +405,7 @@ function gameRow(g, stats, game) {
 
 // ---------- the page ----------
 
-export async function minePage({ stats, game }) {
+export async function minePage({ stats, game, set }) {
   let games;
   let lpHistory;
   try {
@@ -401,16 +414,20 @@ export async function minePage({ stats, game }) {
     console.error(error);
     return [el("h1", { textContent: "My games" }), note("Couldn't load your games. Try reloading.")];
   }
+  // Only the current set: older ones use champions and items we have no pictures or names for.
+  const older = set ? games.filter((g) => g.set && g.set !== set).length : 0;
+  if (older) games = games.filter((g) => !g.set || g.set === set);
   const players = [...new Set([...games, ...lpHistory].map((r) => r.riotId))].sort();
   if (!players.length) {
     return [el("h1", { textContent: "My games" }),
-      note("Nothing saved yet. Your games and rank appear after the next Collect stats run that " +
-        "has your Riot ID and the Firebase key set (see the README).")];
+      note(older ? `No Set ${set} games saved yet (${older} from older sets are hidden). They appear after the next Collect stats run.`
+        : "Nothing saved yet. Your games and rank appear after the next Collect stats run that " +
+          "has your Riot ID and the Firebase key set (see the README).")];
   }
   // Whoever has the most games first: that is the one using this the most.
   const played = (p) => games.filter((g) => g.riotId === p).length;
   if (!players.includes(state.player)) state.player = [...players].sort((a, b) => played(b) - played(a))[0];
-  const body = el("div", {});
+  const body = el("div", { className: "mine-body" });
 
   const draw = () => {
     sizeCharts();
@@ -423,14 +440,18 @@ export async function minePage({ stats, game }) {
     const standings = lpHistory.filter((e) => e.riotId === state.player);
     const sections = [];
     if (played.length) {
-      sections.push(summary(played, standings.at(-1)), rankChart(standings), placementChart(played),
-        el("div", { className: "grid two" }, spread(played), records(played)), compsTable(played, stats, game),
-        champions(played, game));
+      sections.push(summary(played, standings.at(-1)),
+        el("div", { className: "grid two" }, rankChart(standings), placementChart(played)),
+        el("div", { className: "grid two" }, spread(played), records(played)),
+        compsTable(played, stats, game), champions(played, game));
       const recent = [...played].reverse();
       sections.push(el("h2", { textContent: "Match history" }),
         el("ol", { className: "games" }, ...recent.slice(0, state.shown).map((g) => gameRow(g, stats, game))),
         recent.length > state.shown ? el("button", { type: "button", className: "quiet",
-          textContent: "Show more", onclick: () => { state.shown += 30; draw(); } }) : null);
+          textContent: `Show ${Math.min(MORE, recent.length - state.shown)} more`,
+          onclick: () => { state.shown += MORE; draw(); } }) : null,
+        older ? el("p", { className: "muted small", textContent:
+          `${older} game${older === 1 ? "" : "s"} from older sets ${older === 1 ? "is" : "are"} hidden.` }) : null);
     } else {
       sections.push(rankChart(standings), note("No games saved for this account yet."));
     }
@@ -441,7 +462,7 @@ export async function minePage({ stats, game }) {
     const select = el("select", { ariaLabel: label },
       ...options.map(([value, text]) => new Option(text, value)));
     select.value = state[key];
-    select.onchange = () => { state[key] = select.value; state.shown = 30; draw(); };
+    select.onchange = () => { state[key] = select.value; state.shown = FIRST; draw(); };
     return select;
   };
   const queueOptions = () => {

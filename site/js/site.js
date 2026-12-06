@@ -92,7 +92,7 @@ async function render() {
     const notice = $("old-patch");
     notice.hidden = stats.patch === patches[0];
     notice.querySelector("span").textContent = `You're looking at older patch ${stats.patch}.`;
-    const context = { stats, before, game };
+    const context = { stats, before, game, set: index.set };
     // Our own games come from Firestore, so this page has to wait for them.
     const mine = page === "me" ? await minePage(context) : null;
     if (stale()) return;

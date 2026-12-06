@@ -103,15 +103,20 @@ def comp_emblems(boards):
 def trait_colors(boards):
     """{(trait, units): color} as the game draws it, from the records that carry a style.
 
-    Riot documents styles 0 to 4 (none, bronze, silver, gold, chromatic). Recent sets are said
-    to send 5 values with "unique" third, so that reading is used if a 5 ever shows up.
+    Riot documents styles 0 to 4 (none, bronze, silver, gold, chromatic), but real Set 19 games
+    send five values: 1 bronze, 2 silver, 3 unique (traits with a single level), 4 gold and
+    5 chromatic. Which one a set uses is read from the games themselves: a 3 on a trait that has
+    several levels means gold, so the older reading; otherwise a 4 on one means gold, the newer.
     """
     seen = collections.defaultdict(collections.Counter)
     for board in boards:
         for t in board["traits"]:
             if t.get("style"):
                 seen[t["id"], t.get("count", 0)][t["style"], t.get("total")] += 1
-    five = any(style >= 5 for found in seen.values() for style, _ in found)
+    found_styles = [(style, total) for found in seen.values() for style, total in found]
+    gold_is_three = any(style == 3 and (total or 0) > 1 for style, total in found_styles)
+    five = any(style >= 5 for style, _ in found_styles) or (
+        not gold_is_three and any(style == 4 and (total or 0) > 1 for style, total in found_styles))
     names = (("bronze", "silver", "unique", "gold", "prismatic") if five
              else ("bronze", "silver", "gold", "prismatic"))
     colors = {}
