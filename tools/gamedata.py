@@ -1,15 +1,16 @@
-"""Names, costs, traits and item recipes for the current set.
+"""Names, costs, traits, item recipes and augments for the current set.
 
 Community Dragon has the most detail. Right after a new set launches it can lag,
 so Riot's Data Dragon fills in names and pictures until it catches up.
 """
 import json
+import re
 import urllib.request
 
 SOURCE = "https://raw.communitydragon.org/latest/cdragon/tft/en_us.json"
 ASSETS = "https://raw.communitydragon.org/latest/game/"
 DRAGON = "https://ddragon.leagueoflegends.com"
-DRAGON_KINDS = ("champion", "trait", "item")
+DRAGON_KINDS = ("champion", "trait", "item", "augments")
 
 
 def fetch_json(url):
@@ -123,11 +124,37 @@ def from_dragon(version, files, set_number, raw):
     }
 
 
+def augments(version, files, set_number):
+    """This set's augments and the general ones, for suggestions. Never with stats."""
+    def usable(key):
+        other_set = re.match(r"DA_(\d+)_", key)
+        return not other_set or int(other_set[1]) == set_number
+
+    return {
+        key: {
+            "name": a.get("name"),
+            "desc": a.get("description"),
+            "icon": f"{DRAGON}/cdn/{version}/img/tft-augment/{a['image']['full']}"
+                    if a.get("image", {}).get("full") else None,
+        }
+        for key, a in files.get("augments", {}).items()
+        if usable(key)
+    }
+
+
 def build(set_number, community=download, dragon=download_dragon):
-    raw = {}
+    raw, data = {}, None
     try:
         raw = community()
-        return trim(raw, set_number)
+        data = trim(raw, set_number)
     except (OSError, ValueError, KeyError):
+        pass
+    try:
         version, files = dragon()
-        return from_dragon(version, files, set_number, raw)
+    except (OSError, ValueError, KeyError):
+        if data is None:
+            raise
+        return {**data, "augments": {}}
+    if data is None:
+        data = from_dragon(version, files, set_number, raw)
+    return {**data, "augments": augments(version, files, set_number)}

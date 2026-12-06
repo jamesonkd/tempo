@@ -1,5 +1,8 @@
 // Builds each page's DOM. Text always goes in through textContent.
-import { costOf, matchingComp, nameIn, percent, playstyle, plainText, tierLetter } from "./data.js";
+import { wantedEmblem } from "./augments.js";
+import {
+  costOf, difficulty, itemsFor, matchingComp, nameIn, percent, playstyle, plainText, tierLetter,
+} from "./data.js";
 
 export function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -33,6 +36,13 @@ export function unitFigure(game, id, { items = [], large = false, caption } = {}
       : null,
     el("span", { className: "name", textContent: nameIn(game?.champions, id) }),
     caption ? el("span", { className: "score muted", textContent: caption }) : null);
+}
+
+export function difficultyMark(comp, game) {
+  if (!game) return null;
+  const { level, why } = difficulty(comp, game);
+  return el("span", { className: `difficulty ${level.toLowerCase()}`,
+    title: `${level} to put together: ${why}`, textContent: level });
 }
 
 export const chip = (table, id) =>
@@ -125,13 +135,16 @@ function compRow({ comp, letter, stats, before, game, base }) {
     el("div", { className: "body" },
       el("div", { className: "title" },
         el("h3", {}, el("a", { href: `${base}${comp.id}`, textContent: compTitle(comp, game) })),
+        difficultyMark(comp, game),
         playstyle(comp, game)
           ? el("span", { className: "style-tag", textContent: playstyle(comp, game) }) : null,
+        wantedEmblem(comp) ? el("span", { className: "style-tag",
+          textContent: `Wants ${nameIn(game?.items, wantedEmblem(comp).id)}` }) : null,
         trend(comp, before)),
       traitChips(game, comp),
       el("div", { className: "units" }, ...byCost(game, comp.units).map((u) =>
         unitFigure(game, u.id, {
-          items: built.has(u.id) ? u.topItems.slice(0, 3).map((i) => i.id) : [],
+          items: built.has(u.id) ? itemsFor(u, stats).items : [],
         })))),
     el("dl", { className: "stats" }, ...numbers.map(([label, value, tone]) =>
       el("div", {}, el("dt", { textContent: label }),
@@ -194,7 +207,8 @@ export function tierPage({ stats, game, tab }) {
             el("span", { className: "score", textContent: row.average.toFixed(2) }));
           figure.title = `${nameIn(game?.[table], row.id)}: average ${row.average}, ` +
             `top 4 ${percent(row.top4)}, ${row.boards} boards`;
-          return figure;
+          return key === "units" && stats.builds?.[row.id]
+            ? el("a", { href: `#/builds/${row.id}` }, figure) : figure;
         })));
     }).filter(Boolean),
     rows.length

@@ -224,3 +224,64 @@ textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; resize: verti
   .slot-name { display: none; }
   .slot-items .tile.small { --size: 11px; }
 }
+
+/* Augment and emblem lists on the comp page. */
+.panel ul.emblems, .panel ol.augments { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.emblems li { display: flex; gap: 10px; align-items: flex-start; }
+.emblems li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tiers { display: flex; flex-direction: column; gap: 12px; }
+.panel h4.augment-tier { margin-bottom: 6px; }
+.augment-tier.silver { color: #a9c4d8; }
+.augment-tier.gold { color: #f2d35c; }
+.augment-tier.prismatic { color: #d3b5ff; }
+.augments li { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.augments li b { width: 12px; color: var(--muted); font: 500 12px var(--mono); }
+
+/* Recommended items on hover, focus or tap. */
+.hoverable { position: relative; cursor: help; }
+.hoverable:hover, .hoverable:focus { z-index: 5; outline: none; }
+.hoverable:focus-visible { filter: drop-shadow(0 0 8px var(--accent)); }
+.item-card { position: absolute; left: 50%; z-index: 6; display: none; flex-direction: column; gap: 4px; width: max-content; max-width: 210px; padding: 8px 10px; transform: translateX(-50%); background: #1b1b25; border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); font-size: 12px; text-align: left; pointer-events: none; }
+.item-card.above { bottom: calc(100% + 4px); }
+.item-card.below { top: calc(100% + 4px); }
+.item-card.left { left: 0; transform: none; }
+.item-card.right { left: auto; right: 0; transform: none; }
+.item-card-line { display: flex; align-items: center; gap: 6px; }
+.hoverable:hover > .item-card, .hoverable:focus > .item-card { display: flex; }
+.roster .item-card { left: 0; transform: none; }
+
+/* How hard a comp is to put together. */
+.difficulty { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.difficulty::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+.difficulty.easy { --dot: #5fd07f; }
+.difficulty.medium { --dot: #f2d35c; }
+.difficulty.hard { --dot: #ff6b6b; }
+
+/* Synergies across the top of a comp: a hexagon icon joined to its unit count. */
+.synergies { display: flex; flex-direction: column; gap: 10px; }
+.synergies h3 { margin: 0; }
+.synergies p { margin: 0; }
+.synergies ul { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 0; padding: 0; list-style: none; }
+.synergy { --tone: #7a5544; display: grid; grid-template-columns: auto auto; justify-items: center; align-items: center; column-gap: 0; row-gap: 3px; }
+.synergy.level-2 { --tone: #5f7382; }
+.synergy.level-3 { --tone: #9a7a2c; }
+.synergy.level-4 { --tone: #7d5fb3; }
+.synergy.unique { --tone: #c8664a; }
+.synergy .tile.small { --size: 36px; height: 40px; border-radius: 0; background: var(--tone); clip-path: var(--hex); }
+.synergy .tile.small::before { display: none; }
+.synergy .tile.small img { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); border-radius: 0; object-fit: contain; }
+.synergy b { min-width: 24px; margin-left: -4px; padding: 3px 8px 3px 8px; background: var(--tone); border-radius: 0 6px 6px 0; color: #fff3dc; font: 500 15px var(--mono); }
+.synergy > span:last-child { grid-column: 1 / -1; max-width: 76px; overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Item builds. */
+.picker a, .tier-row .units a { color: inherit; text-decoration: none; }
+.build-title { display: flex; align-items: center; gap: 10px; }
+.builds { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.build { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 14px; align-items: center; padding: 10px 14px; }
+.build-items { display: flex; gap: 4px; }
+.build-names { font-size: 13px; min-width: 0; }
+.build .stats { grid-template-columns: repeat(3, minmax(44px, auto)); }
+@media (max-width: 700px) {
+  .build { grid-template-columns: 1fr auto; }
+  .build-names { grid-row: 2; grid-column: 1 / -1; }
+}

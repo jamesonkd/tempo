@@ -139,6 +139,14 @@ class DataDragonTests(unittest.TestCase):
             raise OSError("offline")
         self.assertEqual(self.build(community=down)["traits"]["DA_Band19"]["name"], "Band")
 
+    def test_augments_leave_out_other_sets(self):
+        entry = {"name": "A", "description": "d", "image": {"full": "a.png"}}
+        self.files = {**self.files, "augments": {k: entry for k in
+                                                 ("DA_19_New", "DA_18_Old", "DA_General")}}
+        found = self.build()["augments"]
+        self.assertEqual(set(found), {"DA_19_New", "DA_General"})
+        self.assertTrue(found["DA_19_New"]["icon"].endswith("/img/tft-augment/a.png"))
+
     def test_refuses_another_sets_data(self):
         with self.assertRaises(ValueError):
             self.build(set_number=20)
@@ -156,6 +164,50 @@ class PlaystyleStatsTests(unittest.TestCase):
         self.assertEqual(comp["levels"], {"7": 4})
         stars = {u["id"]: u["threeStar"] for u in comp["units"]}
         self.assertEqual(stars, {"A": 2, "B": 0})
+
+
+class BuildTests(unittest.TestCase):
+    def boards(self, count, placement, items):
+        return [{"placement": placement, "level": 8, "gold": 0, "traits": [],
+                 "units": [{"id": "A", "stars": 2, "items": items},
+                           {"id": "A", "stars": 1, "items": []}]} for _ in range(count)]
+
+    def test_item_sets_singles_and_emblems_per_champion(self):
+        boards = (self.boards(10, 1, ["X", "Y", "T_X_Emblem"]) +
+                  self.boards(10, 5, ["X", "DA_Component_Z"]))
+        build = aggregate.unit_builds(boards)["A"]
+        self.assertEqual(build["boards"], 20)
+        self.assertEqual({r["items"][0]: (r["boards"], r["average"]) for r in build["items"]},
+                         {"X": (20, 3.0), "Y": (10, 1.0)})
+        self.assertEqual([r["items"] for r in build["sets"]], [["T_X_Emblem", "X", "Y"]])
+        self.assertEqual([r["items"] for r in build["emblems"]], [["T_X_Emblem"]])
+
+    def test_comp_emblems_show_share_and_usual_holder(self):
+        boards = self.boards(3, 2, ["T_X_Emblem"]) + self.boards(7, 6, [])
+        row = aggregate.comp_emblems(boards)[0]
+        self.assertEqual((row["id"], row["share"], row["average"], row["holder"]),
+                         ("T_X_Emblem", 0.3, 2.0, "A"))
+        self.assertEqual(aggregate.comp_emblems(boards + self.boards(40, 4, [])), [])
+
+
+class CompDetailTests(unittest.TestCase):
+    def test_traits_active_on_half_the_boards_with_usual_count(self):
+        def board(*traits):
+            return {"traits": [{"id": i, "count": c, "tier": t} for i, c, t in traits]}
+
+        boards = [board(("Big", 4, 2), ("Solo", 1, 1)), board(("Big", 4, 2)),
+                  board(("Big", 6, 3), ("Rare", 2, 1)), board(("Solo", 1, 1))]
+        self.assertEqual(
+            [(r["id"], r["count"], r["share"]) for r in aggregate.comp_traits(boards)],
+            [("Big", 4, 0.75), ("Solo", 1, 0.5)])
+
+    def test_item_suggestions_skip_item_parts(self):
+        boards = [{"placement": 1, "level": 8, "traits": [], "units": [
+            {"id": "A", "stars": 2, "items": ["DA_Component_RecurveBow", "DA_Sword",
+                                              "TFT_Emblem_CHANGEME"]}]}] * 3
+        unit = aggregate.describe_comp(boards)["units"][0]
+        self.assertEqual([i["id"] for i in unit["topItems"]], ["DA_Sword", "TFT_Emblem_CHANGEME"])
+        self.assertNotIn("DA_Component_RecurveBow", unit["items"])
 
 
 class RejectionTests(unittest.TestCase):

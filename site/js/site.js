@@ -1,5 +1,6 @@
 // Routing between pages, and the patch and rank filters they share. The filters sit at the foot
 // of the page; a notice at the top appears only while an older patch is showing.
+import { buildsPage } from "./builds.js";
 import { clearCache, load, previousPatch, when } from "./data.js";
 import { compList, guidePage, tierPage } from "./views.js";
 import { compPage } from "./comp.js";
@@ -87,6 +88,7 @@ async function render() {
     view.replaceChildren(...(
       page === "comp" ? compPage({ ...context, id: argument })
         : page === "tiers" ? tierPage({ ...context, tab: argument })
+        : page === "builds" ? buildsPage({ ...context, id: argument })
         : compList({ ...context, base: "#/comp/" })));
   } catch (error) {
     console.error(error);

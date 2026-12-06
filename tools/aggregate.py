@@ -10,6 +10,8 @@ CORE_SHARE = 0.5     # a unit is core if at least this share of a comp's boards 
 MIN_COMP_BOARDS = 20
 MIN_ENTRY_BOARDS = 10
 EARLY_MATCHES = 500  # below this, results are labelled early data
+EMBLEM_SHARE = 0.1   # emblems on fewer of a comp's boards than this aren't listed
+MOST_USED, BEST = 15, 10  # build rows kept per champion: the most played and the best placed
 
 
 def units_of(board):
@@ -67,6 +69,88 @@ def placement_stats(placements):
     }
 
 
+def is_emblem(item):
+    return "Emblem" in item  # one is still under a placeholder ID, TFT_Emblem_CHANGEME
+
+
+def is_finished(item):
+    """False for the parts that items are built from."""
+    return "Component" not in item
+
+
+def comp_emblems(boards):
+    """Emblems this comp's boards often run, with who usually holds each."""
+    placements = collections.defaultdict(list)
+    holders = collections.defaultdict(collections.Counter)
+    for board in boards:
+        seen = set()
+        for unit in board["units"]:
+            for item in filter(is_emblem, unit["items"]):
+                holders[item][unit["id"]] += 1
+                seen.add(item)
+        for item in seen:
+            placements[item].append(board["placement"])
+    rows = [
+        {"id": item, "share": round(len(values) / len(boards), 2), **placement_stats(values),
+         "holder": max(sorted(holders[item]), key=holders[item].get)}
+        for item, values in placements.items()
+        if len(values) >= EMBLEM_SHARE * len(boards)
+    ]
+    return sorted(rows, key=lambda r: (-r["boards"], r["id"]))
+
+
+def comp_traits(boards):
+    """Traits active on at least half of a comp's boards, with the usual unit count."""
+    seen = collections.defaultdict(list)
+    for board in boards:
+        for trait in board["traits"]:
+            seen[trait["id"]].append((trait.get("count", 0), trait["tier"]))
+    rows = []
+    for key, values in seen.items():
+        if len(values) >= CORE_SHARE * len(boards):
+            count, tier = collections.Counter(values).most_common(1)[0][0]
+            rows.append({"id": key, "count": count, "tier": tier,
+                         "share": round(len(values) / len(boards), 2)})
+    return sorted(rows, key=lambda r: (-r["tier"], -r["count"], r["id"]))
+
+
+def build_rows(placements):
+    """{items: placements} to rows, keeping the most played and the best placed."""
+    rows = [
+        {"items": list(items), **placement_stats(values)}
+        for items, values in placements.items()
+        if len(values) >= MIN_ENTRY_BOARDS
+    ]
+    used = sorted(rows, key=lambda r: (-r["boards"], r["items"]))[:MOST_USED]
+    best = sorted(rows, key=lambda r: (r["average"], r["items"]))[:BEST]
+    return used + [r for r in best if r not in used]
+
+
+def unit_builds(boards):
+    """For each champion: single items, three-item sets and emblems, by how they placed."""
+    kinds = ("items", "sets", "emblems")
+    found = collections.defaultdict(lambda: {k: collections.defaultdict(list) for k in kinds})
+    totals = collections.Counter()
+    for board in boards:
+        best = {}  # a board counts once per champion: the copy with the most items
+        for unit in board["units"]:
+            items = sorted(filter(is_finished, unit["items"]))
+            if len(items) > len(best.get(unit["id"], [])):
+                best[unit["id"]] = items
+        for unit, items in best.items():
+            totals[unit] += 1
+            for item in set(items):
+                found[unit]["emblems" if is_emblem(item) else "items"][item,].append(board["placement"])
+            if len(items) == 3:
+                found[unit]["sets"][tuple(items)].append(board["placement"])
+    builds = {}
+    for unit in sorted(found):
+        rows = {k: build_rows(found[unit][k]) for k in kinds}
+        if any(rows.values()):
+            builds[unit] = {"boards": totals[unit], **rows}
+    return builds
+
+
 def describe_comp(boards):
     core = core_units(boards)
     item_counts = collections.defaultdict(collections.Counter)
@@ -76,7 +160,7 @@ def describe_comp(boards):
     for board in boards:
         unit_counts.update(units_of(board))
         for unit in board["units"]:
-            item_counts[unit["id"]].update(unit["items"])
+            item_counts[unit["id"]].update(filter(is_finished, unit["items"]))
             if len(unit["items"]) >= 2:
                 holders[unit["id"]] += 1
         for trait in board["traits"]:
@@ -95,13 +179,15 @@ def describe_comp(boards):
         levels[board["level"]] += 1
         three_star.update({u["id"] for u in board["units"] if u["stars"] >= 3})
         for unit in board["units"]:
-            high_items[unit["id"]].update(set(unit["items"]))
+            high_items[unit["id"]].update(set(filter(is_finished, unit["items"])))
     return {
         "id": hashlib.sha1("|".join(sorted(core)).encode()).hexdigest()[:10],
         "carry": carry,
         "trait": max(sorted(traits), key=traits.get, default=None),
         **placement_stats([b["placement"] for b in boards]),
         "levels": {str(level): count for level, count in sorted(levels.items())},
+        "emblems": comp_emblems(boards),
+        "traits": comp_traits(boards),
         "units": [
             {
                 "id": unit,
@@ -143,4 +229,5 @@ def summarize(matches):
         "units": tier_list(boards, units_of),
         "items": tier_list(boards, lambda b: {i for u in b["units"] for i in u["items"]}),
         "traits": tier_list(boards, lambda b: {t["id"] for t in b["traits"]}),
+        "builds": unit_builds(boards),
     }

@@ -67,8 +67,13 @@ Phase 2 is done when stats refresh on schedule and show patch and time.
 
 ## Phase 3: the site
 
-Best comps, comp pages, tier lists and the set guide read the published JSON.
+Best comps, comp pages, tier lists, item builds and the set guide read the published JSON.
 
+- **Item builds and emblems:** worked out from final boards in our own matches.
+- **Augment suggestions:** three per tier, picked by what each augment's text mentions
+  (`site/js/augments.js`). The tier is read from the color of its picture (`site/js/tiers.js`). No
+  augment results are calculated or shown.
+- **Difficulty:** a rough rule from champion costs, level needed and emblems (`site/js/data.js`).
 - **New patches:** Set 19 matches don't say which patch they were played on. Add each new patch and
   its date to `PATCH_DATES` in `tools/store.py`.
 - **New sets:** until Community Dragon has the set, names and pictures come from Riot's Data Dragon.

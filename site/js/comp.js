@@ -1,8 +1,13 @@
 // One comp: its board, how to play it, items, and the guide we write ourselves.
-import { STYLES, costOf, matchingComp, nameIn, percent, playstyle, rerollTargets } from "./data.js";
-import { listGuides, myId, saveGuide } from "./guides.js";
+import { suggestByTier, wantedEmblem } from "./augments.js";
 import {
-  builtUnits, byCost, chip, compTitle, el, note, statBlock, tile, traitChips, trend, unitFigure,
+  STYLES, costOf, itemsFor, matchingComp, nameIn, percent, playstyle, rerollTargets,
+} from "./data.js";
+import { listGuides, myId, saveGuide } from "./guides.js";
+import { TIERS } from "./tiers.js";
+import {
+  builtUnits, byCost, chip, compTitle, difficultyMark, el, note, statBlock, tile,
+  trend, unitFigure,
 } from "./views.js";
 
 const COLUMNS = 7;
@@ -49,8 +54,21 @@ function layout(comp, game, saved = {}) {
   return cells;
 }
 
+// The card that appears when a champion is hovered, focused or tapped.
+function itemCard(unit, stats, game, side) {
+  const { items, from } = itemsFor(unit, stats);
+  return el("span", { className: `item-card ${side}`, role: "tooltip" },
+    el("strong", { textContent: nameIn(game?.champions, unit.id) }),
+    el("small", { className: "muted", textContent: items.length ? from : "No item data yet." }),
+    ...items.map((i) => el("span", { className: "item-card-line" },
+      tile(game?.items, i, "small"), el("span", { textContent: nameIn(game?.items, i) }))));
+}
+
+// The picture's own pop-up name would cover the card.
+const untitle = (node) => node.querySelectorAll("[title]").forEach((n) => n.removeAttribute("title"));
+
 // The hex board. When onMove is given, units can be dragged, or tapped and then placed.
-function board({ comp, game, positions, onMove }) {
+function board({ comp, stats, game, positions, onMove }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
   const stars = new Set(rerollTargets(comp, game).map((u) => u.id));
   const byCell = new Map([...positions].map(([id, cell]) => [cell, id]));
@@ -62,14 +80,22 @@ function board({ comp, game, positions, onMove }) {
     const slot = el("div", { className: "slot" });
     if (unit) {
       const name = nameIn(game?.champions, id);
-      slot.title = name;
       slot.append(
         tile(game?.champions, id, `board-tile cost-${costOf(game, id)}`),
         el("span", { className: "slot-name", textContent: name }));
       if (stars.has(id)) slot.append(el("span", { className: "stars", textContent: "★★★" }));
       if (built.has(id)) {
         slot.append(el("span", { className: "slot-items" },
-          ...itemsOf(unit).slice(0, 3).map((i) => tile(game?.items, i, "small"))));
+          ...itemsFor(unit, stats).items.map((i) => tile(game?.items, i, "small"))));
+      }
+      if (!onMove) {
+        untitle(slot);
+        const row = Math.floor(cell / COLUMNS);
+        const column = cell % COLUMNS;
+        slot.classList.add("hoverable");
+        slot.tabIndex = 0;
+        slot.append(itemCard(unit, stats, game,
+          `${row < 2 ? "below" : "above"} ${column < 2 ? "left" : column > 4 ? "right" : ""}`));
       }
     }
     if (onMove) {
@@ -133,6 +159,74 @@ const lines = (text) => String(text ?? "").split("\n").map((l) => l.trim()).filt
 
 const paragraph = (text) => el("p", { className: "written", textContent: text });
 
+// A champion under the board, with the same item card.
+function rosterUnit(unit, stats, game) {
+  const figure = unitFigure(game, unit.id, { caption: percent(unit.share) });
+  untitle(figure);
+  figure.classList.add("hoverable");
+  figure.tabIndex = 0;
+  const card = itemCard(unit, stats, game, "above");
+  // Pull the card back in if it would run off the right of the screen.
+  figure.onpointerenter = figure.onfocus = () => {
+    card.style.marginLeft = "";
+    requestAnimationFrame(() => {
+      const over = card.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+      if (over > 0) card.style.marginLeft = `${-over}px`;
+    });
+  };
+  figure.append(card);
+  return figure;
+}
+
+// Augments someone typed into the guide come first; the suggestions always follow.
+function augmentPanel(comp, game, style, written) {
+  const body = el("div", { className: "tiers" });
+  const status = el("p", { className: "muted small",
+    textContent: game?.augments ? "Loading…" : "Suggestions appear after the next collector run." });
+  if (game?.augments) {
+    suggestByTier(comp, game, style).then((picks) => {
+      const filled = TIERS.filter((tier) => picks[tier].length);
+      body.replaceChildren(...filled.map((tier) => el("div", {},
+        el("h4", { className: `augment-tier ${tier}`,
+          textContent: tier[0].toUpperCase() + tier.slice(1) }),
+        el("ol", { className: "augments" }, ...picks[tier].map(({ id, reason }, place) => {
+          const row = el("li", { title: reason },
+            el("b", { textContent: place + 1 }),
+            tile(game.augments, id, "medium"),
+            el("span", { textContent: game.augments[id].name }));
+          untitle(row);
+          return row;
+        })))));
+      status.textContent = filled.length
+        ? "1 is the first choice. Picked from what each augment says, not from results."
+        : "Couldn't read the augment pictures. Try reloading.";
+    });
+  }
+  return panel("Augments to look for",
+    written.length ? el("ul", {}, ...written.map((a) => el("li", { textContent: a }))) : null,
+    body, status);
+}
+
+function emblemPanel(comp, game) {
+  if (!comp.emblems) {
+    return panel("Emblems", el("p", { className: "muted small",
+      textContent: "Emblem use appears after the next collector run." }));
+  }
+  const wanted = wantedEmblem(comp);
+  return panel("Emblems",
+    wanted ? el("p", { textContent:
+      `This comp often runs the ${nameIn(game?.items, wanted.id)}.` }) : null,
+    comp.emblems.length
+      ? el("ul", { className: "emblems" }, ...comp.emblems.slice(0, 4).map((e) => el("li", {},
+          tile(game?.items, e.id, "medium"),
+          el("div", {},
+            el("strong", { textContent: nameIn(game?.items, e.id) }),
+            el("small", { className: "muted", textContent:
+              `On ${percent(e.share)} of boards · average ${e.average.toFixed(2)} · ` +
+              `usually on ${nameIn(game?.champions, e.holder)}` })))))
+      : el("p", { className: "muted small", textContent: "This comp rarely uses an emblem." }));
+}
+
 // The guides written for this comp (or one with mostly the same units), mine first.
 function guidesFor(comp, guides) {
   const mine = myId();
@@ -147,7 +241,7 @@ function guidesFor(comp, guides) {
 }
 
 // Everything that a written guide can change: the board and the panels around it.
-function guideArea({ comp, game }) {
+function guideArea({ comp, stats, game }) {
   const root = el("div", { className: "comp-layout" });
   const state = { guides: [], shown: null, draft: null, message: "", loading: Boolean(myId()) };
 
@@ -208,14 +302,14 @@ function guideArea({ comp, game }) {
     });
 
     const boardCard = panel("Board",
-      board({ comp, game, positions, onMove }),
+      board({ comp, stats, game, positions, onMove }),
       el("p", { className: "muted small", textContent: draft
         ? "Drag a champion, or tap it and then tap a hex."
         : guide?.board && Object.keys(guide.board).length
           ? "Positions from your guide. The top row is the front line."
           : "Suggested positions, based on usual items. The top row is the front line." }),
       el("div", { className: "units roster" }, ...byCost(game, comp.units).map((u) =>
-        unitFigure(game, u.id, { caption: percent(u.share) }))),
+        rosterUnit(u, stats, game))),
       el("p", { className: "muted small", textContent: "The percentage is how often each unit is on the final board." }));
 
     let writing;
@@ -273,11 +367,8 @@ function guideArea({ comp, game }) {
       parts.length ? panel("Carousel priority",
         el("div", { className: "priority" }, ...parts.map((p) => tile(game?.items, p, "medium"))),
         el("p", { className: "muted small", textContent: "Item parts for this comp, carry first." })) : null,
-      draft ? null : panel("Augments to look for",
-        augments.length
-          ? el("ul", {}, ...augments.map((a) => el("li", { textContent: a })))
-          : el("p", { className: "muted small", textContent: "Add the ones you like in your guide." })),
-      game && traitChips(game, comp)?.childElementCount ? panel("Traits", traitChips(game, comp)) : null);
+      draft ? null : augmentPanel(comp, game, style, augments),
+      draft ? null : emblemPanel(comp, game));
 
     root.replaceChildren(el("div", { className: "comp-main" }, boardCard, howToPlay), side);
   }
@@ -299,6 +390,25 @@ function guideArea({ comp, game }) {
   return root;
 }
 
+// The traits the comp usually has active, each with its number of units.
+function synergies(comp, game) {
+  const rows = comp.traits ?? [];
+  return el("div", { className: "card synergies" },
+    el("h3", { textContent: "Synergies" }),
+    rows.length
+      ? el("ul", {}, ...rows.map((t) => {
+          const name = nameIn(game?.traits, t.id);
+          const tone = t.count === 1 ? "unique" : `level-${Math.min(t.tier, 4)}`;
+          const badge = el("li", { className: `synergy ${tone}`, title: `${t.count} ${name}` },
+            tile(game?.traits, t.id, "small"),
+            el("b", { textContent: t.count }),
+            el("span", { textContent: name }));
+          return badge;
+        }))
+      : el("p", { className: "muted small",
+          textContent: "Synergies appear after the next collector run." }));
+}
+
 export function compPage({ stats, before, game, id }) {
   const back = el("a", { href: "#/", textContent: "← All comps" });
   const comp = stats.comps.find((c) => c.id === id);
@@ -306,14 +416,16 @@ export function compPage({ stats, before, game, id }) {
   const built = builtUnits(comp);
   return [
     back,
-    el("h1", {}, compTitle(comp, game), trend(comp, before)),
+    el("h1", {}, compTitle(comp, game), difficultyMark(comp, game), trend(comp, before)),
     el("div", { className: "card" }, statBlock(comp)),
-    guideArea({ comp, game }),
+    synergies(comp, game),
+    guideArea({ comp, stats, game }),
     el("h2", { textContent: "Items on top-4 boards" }),
     built.length
       ? el("div", { className: "grid" }, ...built.map((u) =>
           el("div", { className: "card" },
             chip(game?.champions, u.id),
+            el("a", { href: `#/builds/${u.id}`, textContent: "All builds and emblems →" }),
             ...u.topItems.map((item) => el("div", { className: "item-line" },
               chip(game?.items, item.id),
               el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
