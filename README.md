@@ -74,6 +74,11 @@ Best comps, comp pages, tier lists, item builds and the set guide read the publi
 - **Augment suggestions:** three per tier, picked by what each augment's text mentions
   (`site/js/augments.js`). The tier is read from the color of its picture (`site/js/tiers.js`). No
   augment results are calculated or shown.
+- **My games:** the collector saves each of our own recent games, and our rank, in Firestore
+  (`tools/mygames.py`, `tools/lp.py`; private, never in this repository). The page shows match
+  history, a rank graph, placement over time and comps played. It needs `RIOT_ID`,
+  `FIREBASE_SERVICE_ACCOUNT` and optionally `FRIEND_RIOT_ID`; the friend's games are then readable by
+  both of us, so ask first.
 - **Play view:** one comp on a clean screen for a tablet or second monitor (`site/js/play.js`).
 - **Champion traits:** until the game data lists them, `tools/traits.py` solves for them from final
   boards, and leaves a trait out when the boards don't clearly explain it.

@@ -16,6 +16,7 @@ from pathlib import Path
 import aggregate
 import gamedata
 import lp
+import mygames
 import store
 import traits
 from fetch_test_match import RiotError
@@ -140,8 +141,26 @@ def publish(output, set_number, slices, updated):
             old.unlink()
 
 
+def our_riot_ids(env):
+    return [env[k].strip() for k in ("RIOT_ID", "FRIEND_RIOT_ID") if env.get(k, "").strip()]
+
+
+def record_games(riot, env):
+    riot_ids = our_riot_ids(env)
+    secret = env.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
+    if not riot_ids or not secret:
+        return
+    try:
+        exists, create = mygames.firestore_store(secret)
+        added = mygames.record(riot, riot_ids, exists, create)
+        log(f"Saved {added} new game(s) for {len(riot_ids)} account(s).")
+    except Exception as error:  # our games must not stop the public stats
+        detail = str(error) if isinstance(error, RiotError) else type(error).__name__
+        log(f"::warning::Saving our games failed: {detail}")
+
+
 def record_lp(riot, env):
-    riot_ids = [env[k].strip() for k in ("RIOT_ID", "FRIEND_RIOT_ID") if env.get(k, "").strip()]
+    riot_ids = our_riot_ids(env)
     secret = env.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if not riot_ids or not secret:
         log("LP not recorded: RIOT_ID or FIREBASE_SERVICE_ACCOUNT is not set.")
@@ -167,6 +186,7 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
             riot = Riot(key, env.get("RIOT_REGION", "").strip().lower(),
                         env.get("RIOT_PLATFORM", "").strip())
         record_lp(riot, env)
+        record_games(riot, env)
         rejected = []
         try:
             added = crawl(riot, records, time.monotonic() + minutes * 60, rejected=rejected)

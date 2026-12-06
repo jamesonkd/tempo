@@ -395,3 +395,57 @@ li.card.skeleton { flex-direction: row; align-items: stretch; padding: 0; overfl
 .card.build { position: relative; }
 .card.build:has(.recipe-wrap:focus-within) { z-index: 9; }
 @media (hover: hover) { .card.build:has(.recipe-wrap:hover) { z-index: 9; } }
+
+/* My games. */
+.mine-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.stat-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.stat-tile .label { color: var(--muted); font-size: 12px; }
+.stat-tile b { font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+.stat-tile small { color: var(--muted); font-size: 12px; }
+.stat-tile b.better, td.better { color: #6ee7a8; }
+.stat-tile b.worse, td.worse { color: #ff9b8f; }
+.chart-card { margin: 12px 0; }
+.chart-card h3, .card > h3 { margin: 0 0 8px; font-size: 15px; }
+.chart-wrap { position: relative; }
+svg.chart { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+svg.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+svg.chart .grid { stroke: rgba(255, 255, 255, .1); stroke-width: 1; }
+svg.chart .tick { fill: var(--muted); font: 11px var(--mono); }
+svg.chart .value { fill: var(--text); font: 600 12px var(--mono); }
+svg.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg.chart .area { fill: var(--accent); fill-opacity: .1; }
+svg.chart .dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+svg.chart .dot.small { fill: rgba(196, 181, 253, .55); }
+svg.chart .bar { fill: var(--accent); }
+svg.chart .hit { fill: transparent; }
+svg.chart .hit:hover { fill: rgba(255, 255, 255, .05); }
+svg.chart .hair { stroke: var(--line2); stroke-width: 1; pointer-events: none; }
+.chart-tip { position: absolute; top: 8px; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #1b1b25; border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); font-size: 12px; pointer-events: none; white-space: nowrap; }
+.chart-tip[hidden] { display: none; }
+.chart-tip strong { font-size: 14px; }
+.chart-tip span { color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { display: inline-block; }
+.dot-key { width: 9px; height: 9px; background: rgba(196, 181, 253, .55); border-radius: 50%; }
+.line-key { width: 16px; height: 2px; background: var(--accent); }
+.chart-table { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.chart-table summary { cursor: pointer; }
+.chart-table table, .mine-table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.chart-table th, .chart-table td, .mine-table th, .mine-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.mine-table td, .mine-table th { text-align: right; }
+.mine-table td:first-child, .mine-table th:first-child { text-align: left; }
+.mine-table th { color: var(--muted); font-size: 12px; font-weight: 500; }
+.mine-table td { font: 14px var(--mono); }
+.mine-table td:first-child { font-family: inherit; }
+.grid.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.grid.two > .card { margin: 12px 0; }
+.records { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.records dt { color: var(--muted); font-size: 13px; }
+.records dd { margin: 0; font: 14px var(--mono); text-align: right; }
+.games { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 12px; padding: 0; list-style: none; }
+.card.game { display: flex; gap: 14px; align-items: center; padding: 12px 14px; }
+.card.game .badge { flex: none; width: 40px; height: 40px; font-size: 20px; }
+.game-body { flex: 1; min-width: 0; }
+.game-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
+.game-head h4 { margin: 0; font-size: 15px; }

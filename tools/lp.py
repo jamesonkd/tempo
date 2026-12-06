@@ -18,15 +18,21 @@ def entry_document(riot_id, entry):
     return hashlib.sha256(key).hexdigest()[:24], body
 
 
-def firestore_writer(service_account_json):
+def connect(service_account_json):
+    """A Firestore client for the service account."""
     # Imported here so everything else runs on the standard library alone.
-    from google.api_core.exceptions import AlreadyExists
     from google.cloud import firestore
     from google.oauth2 import service_account
 
     info = json.loads(service_account_json)
     credentials = service_account.Credentials.from_service_account_info(info)
-    database = firestore.Client(project=info["project_id"], credentials=credentials)
+    return firestore.Client(project=info["project_id"], credentials=credentials)
+
+
+def firestore_writer(service_account_json):
+    from google.api_core.exceptions import AlreadyExists
+
+    database = connect(service_account_json)
 
     def create(document_id, body):
         try:

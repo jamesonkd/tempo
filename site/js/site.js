@@ -4,6 +4,7 @@ import { buildsPage } from "./builds.js";
 import { clearCache, load, previousPatch, when } from "./data.js";
 import { compList, guidePage, skeleton, tierPage } from "./views.js";
 import { compPage } from "./comp.js";
+import { minePage } from "./mine.js";
 import { playPage } from "./play.js";
 
 const $ = (id) => document.getElementById(id);
@@ -58,7 +59,7 @@ async function render() {
     }
 
     // The set guide needs only game data, so it has nothing to filter.
-    $("older").hidden = page === "guide" || !index;
+    $("older").hidden = page === "guide" || page === "me" || !index;
     if (page === "guide") {
       $("old-patch").hidden = true;
       meta.textContent = index
@@ -92,9 +93,13 @@ async function render() {
     notice.hidden = stats.patch === patches[0];
     notice.querySelector("span").textContent = `You're looking at older patch ${stats.patch}.`;
     const context = { stats, before, game };
+    // Our own games come from Firestore, so this page has to wait for them.
+    const mine = page === "me" ? await minePage(context) : null;
+    if (stale()) return;
     view.replaceChildren(...(
       page === "comp" ? compPage({ ...context, id: argument })
         : page === "play" ? playPage({ ...context, id: argument })
+        : page === "me" ? mine
         : page === "tiers" ? tierPage({ ...context, tab: argument })
         : page === "builds" ? buildsPage({ ...context, id: argument, extra })
         : compList({ ...context, base: "#/comp/" })));

@@ -21,6 +21,28 @@ export async function listGuides() {
   return found.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 }
 
+// Our own games and rank, written by the collector. Only the two of us can read them.
+const times = (doc) => {
+  const at = doc.at?.toMillis?.() ?? Date.parse(doc.at);
+  return Number.isFinite(at) ? at : 0;
+};
+
+export async function listMyGames() {
+  if (!backend) return [];
+  const { db, store } = backend;
+  const found = await store.getDocs(store.query(store.collection(db, "matches"),
+    store.orderBy("time", "desc"), store.limit(600)));
+  return found.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
+}
+
+export async function listLpHistory() {
+  if (!backend) return [];
+  const { db, store } = backend;
+  const found = await store.getDocs(store.query(store.collection(db, "lpHistory"),
+    store.orderBy("at", "asc"), store.limit(2000)));
+  return found.docs.map((doc) => ({ ...doc.data(), at: times(doc.data()) }));
+}
+
 export async function saveGuide(id, guide) {
   const { db, store, user } = backend;
   await store.setDoc(store.doc(db, "plans", id), {
