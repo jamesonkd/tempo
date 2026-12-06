@@ -534,3 +534,70 @@ class RegionTests(unittest.TestCase):
         with self.assertRaises(RiotError):
             collect.crawl_regions([Region(["NA1_1"], RiotError("expired", 403)), Region(["NA1_2"])],
                                   {}, 1, [])
+
+
+class PlayerPoolTests(unittest.TestCase):
+    class Riot(FakeRiot):
+        region = "americas"
+
+        def __init__(self, ids, others=()):
+            super().__init__(ids)
+            self.others, self.asked = others, []
+
+        def match_ids(self, puuid, start_time):
+            self.asked.append((puuid, start_time))
+            return self.ids
+
+        def match(self, match_id):
+            found = super().match(match_id)
+            found["metadata"]["participants"] = ["p-master", *self.others]
+            return found
+
+    def crawl(self, riot, players, now=1_000_000, deadline=10**9):
+        return collect.crawl(riot, {}, deadline, clock=lambda: 0, now=lambda: now,
+                             shuffle=lambda items: None, players=players)
+
+    def test_opponents_join_the_pool_with_the_rank_of_the_game(self):
+        players = {}
+        self.crawl(self.Riot(["NA1_1"], others=["opp-1", "opp-2"]), players)
+        self.assertIn(players["opp-1"]["t"], ("challenger", "grandmaster", "master"))
+        self.assertEqual((players["opp-1"]["r"], players["opp-1"]["q"]), ("americas", 0))
+        self.assertIn("opp-2", players)
+
+    def test_a_player_is_asked_only_for_games_since_last_time(self):
+        players = {}
+        self.crawl(self.Riot(["NA1_1"]), players, now=1_000_000)
+        later = self.Riot([])
+        self.crawl(later, players, now=1_000_000 + collect.RECHECK_SECONDS + 5)
+        start = dict(later.asked)["p-master"]
+        self.assertEqual(start, 1_000_000 - collect.OVERLAP_SECONDS)
+
+    def test_someone_asked_a_moment_ago_is_skipped(self):
+        players = {}
+        self.crawl(self.Riot(["NA1_1"]), players, now=1_000_000)
+        again = self.Riot([])
+        self.crawl(again, players, now=1_000_060)
+        self.assertEqual(again.asked, [])
+
+    def test_players_never_asked_come_before_those_asked_long_ago(self):
+        players = {"old": {"t": "master", "r": "americas", "q": 5, "f": 0},
+                   "new": {"t": "master", "r": "americas", "q": 0, "f": 9}}
+        riot = self.Riot([])
+        self.crawl(riot, players, now=1_000_000)
+        order = [p for p, _ in riot.asked]
+        self.assertLess(order.index("new"), order.index("old"))
+
+    def test_running_out_of_time_leaves_a_player_to_be_asked_again(self):
+        players = {}
+        ticks = iter([0, 0, 0, 0, 100, 100, 100, 100, 100, 100])
+        collect.crawl(self.Riot(["NA1_1", "NA1_2"]), {}, 50, clock=lambda: next(ticks),
+                      now=lambda: 1_000_000, shuffle=lambda items: None, players=players)
+        self.assertTrue(any(v["q"] == 0 for v in players.values()))
+
+    def test_damaged_player_file_is_ignored(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "p.gz"
+            path.write_bytes(b"not gzip")
+            self.assertEqual(store.load_players(path), {})
+            store.save_players(path, {"a": {"q": 1}})
+            self.assertEqual(store.load_players(path), {"a": {"q": 1}})

@@ -68,6 +68,11 @@ stats and the site shows a warning.
 
 Optional variable `RIOT_PLATFORM` (default `na1`, `euw1`, `kr` or `sg2`, from the region).
 
+The collector remembers the players it has seen (`data/players.json.gz`, in the private Actions cache,
+never published): the ladders, plus the opponents in every game it fetches. Each run asks about players
+never checked first, then those checked longest ago, and only for games since the last check, so
+repeat runs find new games instead of the same ones. It holds at most 30,000 players.
+
 Optional variable `RIOT_REGIONS`, such as `americas,europe,asia`: the collector then samples each of
 those regions in turn, splitting the time between them (`RIOT_REGION` stays your home region, used for
 your own games and rank). Stats are published for each region and for all of them together, and the

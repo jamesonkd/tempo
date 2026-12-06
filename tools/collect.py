@@ -31,6 +31,9 @@ LOWER_TIERS = ("diamond", "emerald", "platinum")  # used while the apex ladders 
 TIERS = APEX_TIERS + LOWER_TIERS
 MIN_PLAYERS = 50
 LOOKBACK_SECONDS = 3 * 24 * 3600
+PLAYERS = ROOT / "data" / "players.json.gz"
+RECHECK_SECONDS = 3 * 3600   # a player asked about more recently than this has few new games
+OVERLAP_SECONDS = 3600       # ask from a little before the last check, in case of late-arriving games
 
 
 def log(message):
@@ -66,22 +69,59 @@ def rejection_report(rejected):
     return "; ".join(f"{count} x [{examples[key]}]" for key, count in kinds.most_common(4))
 
 
-def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle,
-          rejected=None):
-    """Add unseen matches to records until the time budget runs out."""
-    players = find_players(riot)
-    if not players:
+def players_to_ask(riot, players, shuffle, stamp):
+    """Who to ask about, best first: players never asked, then the longest ago.
+
+    `players` is the remembered pool: the ladders are added to it each run, and so are the
+    opponents seen in every game fetched. Someone asked within the last few hours is skipped, as
+    they have played little since.
+    """
+    region = getattr(riot, "region", None)
+    ladder = find_players(riot)
+    for puuid, tier in ladder:
+        known = players.setdefault(puuid, {"q": 0, "f": stamp})
+        known.update(t=tier, r=region)  # the ladder knows the rank best
+    if not any(v.get("r") == region for v in players.values()):
         notes = "; ".join(getattr(riot, "ladder_notes", []))
         raise RiotError(f"the ladders returned no players ({notes})")
-    shuffle(players)
+    pool = [p for p, v in players.items()
+            if v.get("r") == region and stamp - v.get("q", 0) >= RECHECK_SECONDS]
+    shuffle(pool)
+    pool.sort(key=lambda p: players[p].get("q", 0))  # stable: never asked (0) first
+    return pool
+
+
+def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle,
+          rejected=None, players=None):
+    """Add unseen matches to records until the time budget runs out.
+
+    With a `players` pool, each player is asked only for games since they were last asked, and
+    the opponents in every game fetched join the pool: the sample grows by itself instead of
+    asking the same ladder players again.
+    """
+    stamp = now()
+    if players is None:
+        ladder = find_players(riot)
+        shuffle(ladder)
+        order = [(puuid, tier, None) for puuid, tier in ladder]
+    else:
+        order = [(p, players[p].get("t"), players[p]) for p in players_to_ask(riot, players, shuffle, stamp)]
+    if not order and players is None:
+        notes = "; ".join(getattr(riot, "ladder_notes", []))
+        raise RiotError(f"the ladders returned no players ({notes})")
+    region = getattr(riot, "region", None)
     added = failures = 0
-    for puuid, tier in players:
+    for puuid, tier, known in order:
         if clock() >= deadline:
             break
         try:
-            ids = riot.match_ids(puuid, now() - LOOKBACK_SECONDS)
-            for match_id in ids:
+            since = stamp - LOOKBACK_SECONDS
+            if known and known.get("q"):
+                since = max(since, known["q"] - OVERLAP_SECONDS)
+            finished = True
+            for match_id in riot.match_ids(puuid, since):
                 if clock() >= deadline:
+                    finished = False
                     break
                 if match_id not in records:
                     match = riot.match(match_id)
@@ -93,6 +133,11 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
                     if rejected is not None and "boards" not in records[match_id]:
                         rejected.append(store.describe(match["info"]))
                     added += 1
+                    if players is not None:
+                        for other in match.get("metadata", {}).get("participants", []):
+                            players.setdefault(other, {"t": tier, "r": region, "q": 0, "f": stamp})
+            if known is not None and finished:
+                known["q"] = stamp
             failures = 0
         except RiotError as error:
             failures += 1
@@ -227,13 +272,13 @@ def make_clients(env):
             for region in (regions or [home])]
 
 
-def crawl_regions(clients, records, minutes, rejected):
+def crawl_regions(clients, records, minutes, rejected, players=None):
     """Share the time between the regions. A region that fails doesn't stop the others."""
     added = 0
     for number, client in enumerate(clients):
         deadline = time.monotonic() + minutes * 60 / len(clients)
         try:
-            added += crawl(client, records, deadline, rejected=rejected)
+            added += crawl(client, records, deadline, rejected=rejected, players=players)
         except RiotError as error:
             if stop_run(error) or len(clients) == 1:
                 raise
@@ -241,9 +286,11 @@ def crawl_regions(clients, records, minutes, rejected):
     return added
 
 
-def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build):
+def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build,
+        players_cache=None):
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     records = store.load(cache)
+    players = store.load_players(players_cache) if players_cache else None
     error_text = None
     try:
         clients = [riot] if riot is not None else make_clients(env)
@@ -254,10 +301,15 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
         record_games(home_client, env, riot_ids)
         rejected = []
         try:
-            added = crawl_regions(clients, records, minutes, rejected)
+            if players is not None:
+                fresh = sum(1 for v in players.values() if not v.get("q"))
+                log(f"Players remembered: {len(players)}, {fresh} not asked about yet.")
+            added = crawl_regions(clients, records, minutes, rejected, players)
             log(f"Fetched {added} new matches, {added - len(rejected)} of them ranked"
                 f" ({len(clients)} region{'s' if len(clients) != 1 else ''}).")
         finally:
+            if players is not None:
+                store.save_players(players_cache, store.prune_players(players))
             if rejected:
                 log(f"Not counted: {rejection_report(rejected)}")
             records = store.prune(records)
@@ -283,7 +335,7 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=float, default=40, help="time budget for fetching")
-    return run(os.environ, parser.parse_args().minutes)
+    return run(os.environ, parser.parse_args().minutes, players_cache=PLAYERS)
 
 
 if __name__ == "__main__":

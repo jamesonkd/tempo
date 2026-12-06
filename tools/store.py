@@ -1,6 +1,7 @@
 """Cache of fetched matches, so no match is requested twice.
 
-Only what the stats need is kept: no player names or PUUIDs.
+Only what the stats need is kept in the match records: no player names or PUUIDs. (The separate
+player pool below keeps opaque Riot IDs, in the private cache only.)
 """
 import datetime
 import gzip
@@ -125,6 +126,38 @@ def load(path):
         return {}
     with gzip.open(path, "rt", encoding="utf-8") as file:
         return {record["id"]: record for record in map(json.loads, file)}
+
+
+# Players worth asking about again, found as opponents in games already collected. The IDs are
+# Riot's own opaque ones, kept only in this private cache and never published.
+MAX_PLAYERS = 30000
+
+
+def load_players(path):
+    """{puuid: {"t": rank, "r": region, "q": when last asked (seconds), "f": when found}}."""
+    if not path.exists():
+        return {}
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return {}  # a damaged cache only costs us the shortcut
+
+
+def save_players(path, players):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    with gzip.open(temporary, "wt", encoding="utf-8") as file:
+        json.dump(players, file, separators=(",", ":"))
+    temporary.replace(path)
+
+
+def prune_players(players):
+    """Keep the most recently found players when there are too many."""
+    if len(players) <= MAX_PLAYERS:
+        return players
+    newest = sorted(players, key=lambda p: players[p].get("f", 0), reverse=True)[:MAX_PLAYERS]
+    return {p: players[p] for p in newest}
 
 
 def prune(records):

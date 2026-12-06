@@ -31,7 +31,9 @@ jobs:
       - name: Restore match cache
         uses: actions/cache/restore@v5
         with:
-          path: data/matches.jsonl.gz
+          path: |
+            data/matches.jsonl.gz
+            data/players.json.gz
           key: matches-v3-${{ github.run_id }}
           restore-keys: matches-v3-
       - name: Restore published stats
@@ -53,7 +55,9 @@ jobs:
         if: ${{ !cancelled() && hashFiles('data/matches.jsonl.gz') != '' }}
         uses: actions/cache/save@v5
         with:
-          path: data/matches.jsonl.gz
+          path: |
+            data/matches.jsonl.gz
+            data/players.json.gz
           key: matches-v3-${{ github.run_id }}
       - name: Publish to the data branch and redeploy
         if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
