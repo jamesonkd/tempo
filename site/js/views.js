@@ -28,6 +28,23 @@ export function tile(table, id, className = "") {
   return box;
 }
 
+// Grey shapes shown while a page's files load, shaped like the page that is coming.
+export function skeleton(page) {
+  const bar = (width, height = 14) =>
+    el("div", { className: "skel", style: `width: ${width}; height: ${height}px` });
+  const row = () => el("li", { className: "card skeleton" },
+    el("div", { className: "skel art" }),
+    el("div", { className: "body" }, bar("45%", 18), bar("70%"),
+      el("div", { className: "units" },
+        ...Array.from({ length: 7 }, () => el("div", { className: "skel unit-skel" })))));
+  if (page === "" || page === "comp") {
+    return [bar("30%", 28), bar("18%"),
+      el("ol", { className: "comps" }, ...Array.from({ length: 6 }, row))];
+  }
+  return [bar("30%", 28),
+    ...Array.from({ length: 3 }, () => el("div", { className: "card skeleton" }, bar("40%", 18), bar("90%"), bar("75%")))];
+}
+
 // Wraps a picture or name so that clicking it opens the item builds for it.
 export const championLink = (id, node) =>
   el("a", { href: `#/builds/${id}`, className: "plain" }, node);
@@ -122,7 +139,7 @@ const SORTS = {
   pick: ["Pick rate", (a, b) => b.boards - a.boards],
 };
 // Remembered while moving between pages.
-const listState = { search: "", sort: "average", difficulty: "", style: "" };
+const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "" };
 
 function compRow({ comp, letter, label, stats, before, game, base }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
@@ -178,6 +195,10 @@ export function compList({ stats, before, game, base }) {
       style: playstyle(comp, game) ?? "",
     };
   });
+  // Some champions have more than one id (a form or variant); they count as the same one.
+  const sameChamp = (a, b) => a === b || nameIn(game?.champions, a) === nameIn(game?.champions, b);
+  // Comps that are built around a chosen champion come first.
+  const carried = (comp) => listState.champs.filter((id) => sameChamp(comp.carry, id)).length;
   const list = el("ol", { className: "comps" });
   const count = el("p", { className: "muted small" });
   const draw = () => {
@@ -185,21 +206,64 @@ export function compList({ stats, before, game, base }) {
     const matches = ({ comp, label, level, style }) =>
       (!listState.difficulty || level === listState.difficulty) &&
       (!listState.style || style === listState.style) &&
+      listState.champs.every((id) => comp.units.some((u) => sameChamp(u.id, id))) &&
       (!term || [
         compTitle(comp, game), label ?? "",
         ...comp.units.flatMap((u) => [nameIn(game?.champions, u.id),
           ...(game?.champions?.[u.id]?.traits ?? [])]),
       ].some((text) => text.toLowerCase().includes(term)));
     const rows = graded.filter(matches)
-      .sort((a, b) => a.few - b.few || SORTS[listState.sort][1](a.comp, b.comp));
+      .sort((a, b) => a.few - b.few || carried(b.comp) - carried(a.comp) ||
+        SORTS[listState.sort][1](a.comp, b.comp));
     count.textContent = `${rows.length} of ${graded.length} comps`;
+    drawChips();
     list.replaceChildren(...(rows.length
       ? rows.map((row) => compRow({ ...row, stats, before, game, base }))
-      : [el("li", { className: "card muted", textContent: "No comps match those filters." })]));
+      : [el("li", { className: "card muted", textContent: listState.champs.length > 1
+          ? "No comp plays all of those champions together. Remove one to see more."
+          : "No comps match those filters." })]));
   };
-  const search = el("input", { type: "search", value: listState.search,
-    placeholder: "Search champion or trait", ariaLabel: "Search comps" });
-  search.oninput = () => { listState.search = search.value; draw(); };
+  // Champions that show up in these comps, to pick from while typing.
+  const inComps = new Set(stats.comps.flatMap((c) => c.units.map((u) => u.id)));
+  const chips = el("div", { className: "chips" });
+  const drawChips = () => chips.replaceChildren(...listState.champs.map((id) =>
+    el("button", { type: "button", className: "champ-chip", ariaLabel: `Remove ${nameIn(game?.champions, id)}`,
+      onclick: () => { listState.champs = listState.champs.filter((c) => c !== id); draw(); } },
+      tile(game?.champions, id, "holder"), nameIn(game?.champions, id), el("b", { textContent: "✕" }))));
+  const suggest = el("div", { className: "suggest", hidden: true });
+  const pick = (id) => {
+    listState.champs.push(id);
+    listState.search = search.value = "";
+    suggest.hidden = true;
+    draw();
+  };
+  const suggestions = () => {
+    const term = search.value.trim().toLowerCase();
+    if (!term || !game?.champions) return [];
+    const seen = new Set(listState.champs.map((id) => nameIn(game.champions, id)));
+    return [...inComps]
+      .map((id) => [id, nameIn(game.champions, id).toLowerCase()])
+      .filter(([id, name]) => name.includes(term) && !seen.has(nameIn(game.champions, id)) &&
+        (seen.add(nameIn(game.champions, id)), true))
+      .sort((a, b) => b[1].startsWith(term) - a[1].startsWith(term) || a[1].localeCompare(b[1]))
+      .slice(0, 6).map(([id]) => id);
+  };
+  const search = el("input", { type: "search", value: listState.search, autocomplete: "off",
+    placeholder: "Find a champion or trait", ariaLabel: "Search comps" });
+  search.oninput = () => {
+    listState.search = search.value;
+    const found = suggestions();
+    suggest.hidden = !found.length;
+    suggest.replaceChildren(...found.map((id) => el("button", { type: "button", className: "pick",
+      onpointerdown: (event) => { event.preventDefault(); pick(id); } },
+      tile(game?.champions, id, "holder"), nameIn(game?.champions, id))));
+    draw();
+  };
+  search.onkeydown = (event) => {
+    const [first] = suggestions();
+    if (event.key === "Enter" && first) pick(first);
+  };
+  search.onblur = () => { suggest.hidden = true; };
   const picker = (key, label, options) => {
     const select = el("select", { ariaLabel: label },
       ...options.map(([value, text]) => new Option(text, value)));
@@ -209,7 +273,7 @@ export function compList({ stats, before, game, base }) {
     return select;
   };
   const filters = el("div", { className: "filters" },
-    search,
+    el("div", { className: "finder" }, search, suggest),
     picker("difficulty", "Difficulty",
       [["", "Any difficulty"], ...["Easy", "Medium", "Hard"].map((v) => [v, v])]),
     picker("style", "Comp type", [["", "Any comp type"],
@@ -218,6 +282,7 @@ export function compList({ stats, before, game, base }) {
   draw();
   return [
     el("div", { className: "list-head" }, el("h1", { textContent: "Best comps" }), filters),
+    chips,
     count,
     list,
   ];

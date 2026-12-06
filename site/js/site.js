@@ -2,8 +2,9 @@
 // of the page; a notice at the top appears only while an older patch is showing.
 import { buildsPage } from "./builds.js";
 import { clearCache, load, previousPatch, when } from "./data.js";
-import { compList, guidePage, tierPage } from "./views.js";
+import { compList, guidePage, skeleton, tierPage } from "./views.js";
 import { compPage } from "./comp.js";
+import { playPage } from "./play.js";
 
 const $ = (id) => document.getElementById(id);
 const rankLabel = (r) => (r === "all" ? "All sampled" : r[0].toUpperCase() + r.slice(1));
@@ -33,7 +34,13 @@ async function render() {
   const stale = () => !active || turn !== renders;
   const [page = "", argument, extra] = location.hash.replace(/^#\/?/, "").split("/");
   const view = $("view");
+  // The Play view has the screen to itself: no menu, filters or footer.
+  document.body.classList.toggle("playing", page === "play");
   const meta = $("stats-meta");
+  // If the files take a moment, show the shape of the page instead of leaving it blank.
+  const waiting = setTimeout(() => {
+    if (!stale() && page !== "play" && page !== "guide") view.replaceChildren(...skeleton(page));
+  }, 150);
   try {
     const [index, status, game] = await Promise.all(
       ["index.json", "status.json", "gamedata.json"].map(load));
@@ -47,7 +54,7 @@ async function render() {
     }
     for (const link of document.querySelectorAll("#nav a")) {
       const target = link.getAttribute("href").slice(2);
-      link.classList.toggle("active", target === (page === "comp" ? "" : page));
+      link.classList.toggle("active", target === (page === "comp" || page === "play" ? "" : page));
     }
 
     // The set guide needs only game data, so it has nothing to filter.
@@ -87,6 +94,7 @@ async function render() {
     const context = { stats, before, game };
     view.replaceChildren(...(
       page === "comp" ? compPage({ ...context, id: argument })
+        : page === "play" ? playPage({ ...context, id: argument })
         : page === "tiers" ? tierPage({ ...context, tab: argument })
         : page === "builds" ? buildsPage({ ...context, id: argument, extra })
         : compList({ ...context, base: "#/comp/" })));
@@ -96,6 +104,8 @@ async function render() {
       meta.textContent = "Couldn't load stats. Try reloading.";
       view.replaceChildren();
     }
+  } finally {
+    clearTimeout(waiting);
   }
 }
 
@@ -130,6 +140,7 @@ export async function startSite() {
 
 export function hideSite() {
   active = false;
+  document.body.classList.remove("playing");
   $("site").hidden = true;
   $("nav").hidden = true;
   placeAccount();

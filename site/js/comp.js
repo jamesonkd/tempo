@@ -30,7 +30,7 @@ function toughness(unit, game) {
 }
 
 // Unit ID to cell. Saved positions win; everyone else is placed by what they usually build.
-function layout(comp, game, saved = {}) {
+export function layout(comp, game, saved = {}) {
   const cells = new Map();
   const taken = new Set();
   const put = (id, cell) => { cells.set(id, cell); taken.add(cell); };
@@ -93,7 +93,8 @@ function attachCard(node, card, id) {
   };
   node.onclick = (event) => {
     if (event.target.closest("a")) return;
-    if (pointer === "mouse") location.hash = `#/builds/${id}`;
+    // In the Play view a click only shows the card, so a stray one can't leave the comp.
+    if (pointer === "mouse" && !node.closest(".play")) location.hash = `#/builds/${id}`;
     else if (wasOpen) document.activeElement.blur();
     else node.focus();
   };
@@ -114,7 +115,7 @@ document.addEventListener("pointerdown", (event) => {
 const untitle = (node) => node.querySelectorAll("[title]").forEach((n) => n.removeAttribute("title"));
 
 // The hex board. When onMove is given, units can be dragged, or tapped and then placed.
-function board({ comp, stats, game, positions, onMove }) {
+export function board({ comp, stats, game, positions, onMove }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
   const stars = new Set(rerollTargets(comp, game).map((u) => u.id));
   const byCell = new Map([...positions].map(([id, cell]) => [cell, id]));
@@ -174,7 +175,7 @@ function board({ comp, stats, game, positions, onMove }) {
 }
 
 // General advice for the comp type. Our own text goes alongside it.
-function typicalPlan(style, comp, game) {
+export function typicalPlan(style, comp, game) {
   if (!style) return null;
   const names = rerollTargets(comp, game).map((u) => nameIn(game?.champions, u.id)).join(", ");
   const carry = nameIn(game?.champions, comp.carry);
@@ -189,7 +190,7 @@ function typicalPlan(style, comp, game) {
 }
 
 // Item parts to take first: the carry's items come first.
-function carouselParts(comp, game) {
+export function carouselParts(comp, game) {
   const parts = builtUnits(comp)
     .flatMap((u) => u.topItems.slice(0, 3))
     .flatMap((i) => game?.items?.[i.id]?.recipe ?? []);
@@ -221,10 +222,15 @@ function rosterUnit(unit, stats, game) {
 }
 
 // Augments someone typed into the guide come first; the suggestions always follow.
-function augmentPanel(comp, game, style, written) {
+export function augmentPanel(comp, game, style, written) {
   const body = el("div", { className: "tiers" });
+  // Grey tiles hold the place until the pictures have been read.
+  if (game?.augments) {
+    body.append(...TIERS.map(() => el("div", {}, ...Array.from({ length: 3 }, () =>
+      el("div", { className: "skel aug-skel" })))));
+  }
   const status = el("p", { className: "muted small",
-    textContent: game?.augments ? "Loading…" : "Suggestions appear after the next collector run." });
+    textContent: game?.augments ? "" : "Suggestions appear after the next collector run." });
   if (game?.augments) {
     suggestByTier(comp, game, style).then((picks) => {
       const filled = TIERS.filter((tier) => picks[tier].length);
@@ -240,7 +246,7 @@ function augmentPanel(comp, game, style, written) {
           return row;
         })))));
       status.textContent = filled.length
-        ? "1 is the first choice. Picked from what each augment says, not from results."
+        ? "The top one is the first choice. Picked from what each augment says, not from results."
         : "Couldn't read the augment pictures. Try reloading.";
     });
   }
@@ -270,7 +276,7 @@ function emblemPanel(comp, game) {
 }
 
 // The guides written for this comp (or one with mostly the same units), mine first.
-function guidesFor(comp, guides) {
+export function guidesFor(comp, guides) {
   const mine = myId();
   const byOwner = new Map();
   for (const guide of guides) {
@@ -433,7 +439,7 @@ function guideArea({ comp, stats, game }) {
 }
 
 // The traits the comp usually has active, each with its number of units.
-function synergies(comp, game) {
+export function synergies(comp, game) {
   const rows = comp.traits ?? [];
   return el("div", { className: "card synergies" },
     el("h3", { textContent: "Synergies" }),
@@ -461,6 +467,7 @@ export function compPage({ stats, before, game, id }) {
   const label = compLabels(stats.comps, game).get(comp.id);
   return [
     back,
+    el("a", { href: `#/play/${id}`, className: "play-link", textContent: "▶ Play view" }),
     el("h1", {}, compTitle(comp, game),
       label ? el("span", { className: "variant", textContent: label }) : null,
       difficultyMark(comp, game), trend(comp, before)),

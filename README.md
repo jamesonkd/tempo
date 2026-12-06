@@ -74,6 +74,7 @@ Best comps, comp pages, tier lists, item builds and the set guide read the publi
 - **Augment suggestions:** three per tier, picked by what each augment's text mentions
   (`site/js/augments.js`). The tier is read from the color of its picture (`site/js/tiers.js`). No
   augment results are calculated or shown.
+- **Play view:** one comp on a clean screen for a tablet or second monitor (`site/js/play.js`).
 - **Champion traits:** until the game data lists them, `tools/traits.py` solves for them from final
   boards, and leaves a trait out when the boards don't clearly explain it.
 - **Difficulty:** a rough rule from champion costs, level needed and emblems (`site/js/data.js`).
