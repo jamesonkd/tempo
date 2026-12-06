@@ -1,7 +1,7 @@
 // Item builds from our own matches: by champion (best items) and by item (best champions).
 // "#/builds" lists champions, "#/builds/<champion>" is one champion, "#/builds/items" lists
 // items and "#/builds/item/<item>" is one item.
-import { ITEM_KINDS, costOf, itemKind, nameIn, percent, tierLetter } from "./data.js";
+import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf, tierLetter } from "./data.js";
 import { el, note, tile, unitFigure } from "./views.js";
 
 const FEW = 20;  // below this many games an average swings a lot, so it is marked
@@ -58,6 +58,22 @@ function graded(rows) {
   ];
 }
 
+// An item's picture. Hovering, focusing or tapping it shows what it is made from.
+function itemPicture(game, id, size) {
+  const picture = tile(game?.items, id, size);
+  const recipe = recipeOf(game, id);
+  if (!recipe.length) return picture;
+  return el("span", { className: "hoverable recipe-wrap", tabIndex: 0 },
+    picture,
+    el("span", { className: "item-card below recipe-card", role: "tooltip" },
+      el("span", { className: "item-card-row" },
+        ...recipe.map((part) => {
+          const node = tile(game?.items, part, "medium");
+          node.setAttribute("aria-label", nameIn(game?.items, part));
+          return node;
+        }))));
+}
+
 const tierBadge = (letter) => letter
   ? el("b", { className: `badge tier-${letter}`, textContent: letter })
   : el("b", { className: "badge", textContent: "–", title: "Too few games to rank" });
@@ -88,7 +104,7 @@ function buildRow(game, row, { usual, total }) {
   const names = row.items.map((i) => nameIn(game?.items, i)).join(" · ");
   return el("li", { className: "card build" },
     el("div", { className: "build-items" }, tierBadge(row.letter),
-      ...row.items.map((i) => tile(game?.items, i, "medium"))),
+      ...row.items.map((i) => itemPicture(game, i, "medium"))),
     el("span", { className: "build-names" },
       link ? el("a", { href: link, textContent: names }) : names, fewMark(row.boards)),
     numbers(row, [
@@ -168,7 +184,7 @@ function itemList({ stats, game }) {
         el("div", { className: "build-items" },
           tierBadge(item.letter),
           el("a", { href, ariaLabel: nameIn(game?.items, item.id) },
-            tile(game?.items, item.id, "huge"))),
+            itemPicture(game, item.id, "huge"))),
         el("span", { className: "build-names" },
           el("a", { href, textContent: nameIn(game?.items, item.id) }),
           fewMark(item.boards),
@@ -219,7 +235,7 @@ function itemPage({ stats, game, item: id }) {
   };
   const sort = sortPicker(draw, "Biggest improvement");
   draw();
-  const recipe = game?.items?.[id]?.recipe ?? [];
+  const recipe = recipeOf(game, id);
   return [
     back,
     el("div", { className: "list-head" },
@@ -246,7 +262,7 @@ function highlights(game, build, usual) {
     ...[["Best build", best], ["Most played build", popular]].map(([title, row]) =>
       el("div", { className: "card" },
         el("h3", { textContent: title }),
-        el("div", { className: "build-items" }, ...row.items.map((i) => tile(game?.items, i, "medium"))),
+        el("div", { className: "build-items" }, ...row.items.map((i) => itemPicture(game, i, "medium"))),
         el("span", { className: "build-names",
           textContent: row.items.map((i) => nameIn(game?.items, i)).join(" · ") }),
         numbers(row, [changeCell(usual === null ? null : row.average - usual),

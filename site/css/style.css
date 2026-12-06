@@ -387,3 +387,11 @@ li.card.skeleton { flex-direction: row; align-items: stretch; padding: 0; overfl
 .skeleton .units { display: flex; gap: 8px; }
 .unit-skel { width: 44px; height: 50px; }
 .aug-skel { width: 100%; height: 56px; margin-bottom: 8px; }
+
+/* What an item is made from, on the item builds pages. */
+.recipe-wrap { display: inline-flex; }
+.recipe-card { max-width: 260px; text-align: center; }
+/* Each row is its own layer, so the row holding an open card has to sit above the ones after it. */
+.card.build { position: relative; }
+.card.build:has(.recipe-wrap:focus-within) { z-index: 9; }
+@media (hover: hover) { .card.build:has(.recipe-wrap:hover) { z-index: 9; } }

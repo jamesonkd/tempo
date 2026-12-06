@@ -25,6 +25,30 @@ export function itemKind(id) {
   return /^DA_[A-Za-z]+\d+_/.test(id) ? "special" : "normal";
 }
 
+// What each craftable emblem is made from. Riot's data leaves these empty, so until it lists them
+// they are kept here. Class emblems take a Frying Pan, origin emblems a Spatula. Arcanist and
+// Classical are confirmed on SeeMeta; the rest come from a guide and should be checked in game.
+// Emblems missing here (the ones that can't be crafted, and a few not yet confirmed) show nothing.
+const C = (name) => `DA_Component_${name}`;
+export const EMBLEM_RECIPES = {
+  DA_Arcanist19_Emblem: [C("FryingPan"), C("NeedlesslyLargeRod")],
+  DA_Hitmaker19_Emblem: [C("FryingPan"), C("BFSword")],
+  TFT_Emblem_CHANGEME: [C("FryingPan"), C("TearOfTheGoddess")],  // Prodigy
+  DA_Renegade19_Emblem: [C("FryingPan"), C("SparringGloves")],
+  DA_Swiftstriker19_Emblem: [C("FryingPan"), C("RecurveBow")],
+  DA_Oceansong19_Emblem: [C("Spatula"), C("TearOfTheGoddess")],  // Beach Pop
+  DA_Virtuosos19_Emblem: [C("Spatula"), C("RecurveBow")],  // Classical
+  DA_Heartsteel19_Emblem: [C("Spatula"), C("ChainVest")],
+  DA_IonicSpark19_Emblem: [C("Spatula"), C("NegatronCloak")],
+};
+
+// The parts an item is made from: the game data's own when it has them.
+export function recipeOf(game, id) {
+  const listed = game?.items?.[id]?.recipe ?? [];
+  const parts = listed.length ? listed : EMBLEM_RECIPES[id] ?? [];
+  return parts.filter((part) => game?.items?.[part]);
+}
+
 // You can't count on being offered these, so they aren't recommended.
 const plannable = (id) => !["artifact", "radiant"].includes(itemKind(id));
 
