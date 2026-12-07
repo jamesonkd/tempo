@@ -9,7 +9,6 @@ const ALONE = ["DA_ThiefsGloves", "DA_ThiefsGlovesRadiant"];
 // ruled out: either item can still go with others.
 const OVERLAP = [
   ["DA_Morellonomicon", "DA_RedBuff"],         // both apply burn and anti-heal
-  ["DA_BlueBuff", "DA_SpearOfShojin"],
   ["DA_Morellonomicon", "DA_StrikersFlail"],
   ["DA_SpiritVisage", "DA_SpiritVisage_Radiant"],
   ["DA_Bloodthirster", "DA_HextechGunblade"],
