@@ -4,10 +4,16 @@ on:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
+    inputs:
+      retried:
+        description: Set by the automatic retry; leave unticked
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -30,3 +36,12 @@ jobs:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v4
+      # GitHub sometimes can't find the files it was just given. Re-running the same run did not
+      # help, but a new run did, so start one (once).
+      - name: Try again in a new run
+        if: failure() && steps.deploy.outcome == 'failure' && !inputs.retried
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 20
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main -f retried=true
