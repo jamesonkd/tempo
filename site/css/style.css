@@ -722,3 +722,10 @@ body[data-welcome] header { display: none; }
 .comp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 6px 0 12px; }
 .comp-head h1 { margin: 0; }
 .head-synergies { margin: 0; }
+
+/* Items on top-4 boards: tucked under the board, a little smaller than a full-width grid. */
+.items-top h2 { margin: 4px 0 10px; }
+.items-top .grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.items-top .card { padding: 10px 12px; margin: 0; }
+.items-top .item-line { font-size: 13px; }
+.items-top .item-line small { font-size: 11px; }

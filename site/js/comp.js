@@ -290,7 +290,7 @@ export function guidesFor(comp, guides) {
 }
 
 // Everything that a written guide can change: the board and the panels around it.
-function guideArea({ comp, stats, game }) {
+function guideArea({ comp, stats, game, belowMain = null }) {
   const root = el("div", { className: "comp-layout" });
   const state = { guides: [], shown: null, draft: null, message: "", loading: Boolean(myId()) };
 
@@ -420,7 +420,7 @@ function guideArea({ comp, stats, game }) {
       draft ? null : augmentPanel(comp, game, style, augments),
       draft ? null : emblemPanel(comp, game));
 
-    root.replaceChildren(el("div", { className: "comp-main" }, boardCard, howToPlay), side);
+    root.replaceChildren(el("div", { className: "comp-main" }, boardCard, howToPlay, belowMain), side);
   }
 
   async function refresh() {
@@ -517,17 +517,18 @@ export function compPage({ stats, before, game, id }) {
         ? el("ul", { className: "synergy-row head-synergies", ariaLabel: "Synergies" },
           ...comp.traits.map((t) => synergyBadge(game, t, { label: false }))) : null),
     el("div", { className: "card" }, statBlock(comp)),
-    guideArea({ comp, stats, game }),
-    el("h2", { textContent: "Items on top-4 boards" }),
-    built.length
-      ? el("div", { className: "grid" }, ...built.map((u) =>
-          el("div", { className: "card" },
-            championLink(u.id, chip(game?.champions, u.id)),
-            el("a", { href: `#/builds/${u.id}`, textContent: "All builds and emblems →" }),
-            ...u.topItems.map((item) => el("div", { className: "item-line" },
-              itemLink(item.id, chip(game?.items, item.id)),
-              el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
-      : note("No item data yet. It appears after the next collector run."),
+    // The items sit under the board, in the space beside the long list on the right.
+    guideArea({ comp, stats, game, belowMain: el("section", { className: "items-top" },
+      el("h2", { textContent: "Items on top-4 boards" }),
+      built.length
+        ? el("div", { className: "grid" }, ...built.map((u) =>
+            el("div", { className: "card" },
+              championLink(u.id, chip(game?.champions, u.id)),
+              el("a", { href: `#/builds/${u.id}`, textContent: "All builds and emblems →" }),
+              ...u.topItems.map((item) => el("div", { className: "item-line" },
+                itemLink(item.id, chip(game?.items, item.id)),
+                el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
+        : note("No item data yet. It appears after the next collector run.")) }),
     versions(comp, game),
   ];
 }
