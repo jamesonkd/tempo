@@ -99,9 +99,9 @@ async function render() {
     const patches = [...new Set(index.slices.map((s) => s.patch))];
     fill($("patch"), patches);
     const inPatch = index.slices.filter((s) => s.patch === $("patch").value);
-    // Your own region first, then the others, with the combined view last.
+    // The combined view first (it has the most games), then your own region, then the others.
     const regions = [...new Set(inPatch.map(regionOf))]
-      .sort((a, b) => (b === index.home) - (a === index.home) || (a === "global") - (b === "global"));
+      .sort((a, b) => (b === "global") - (a === "global") || (b === index.home) - (a === index.home));
     fill($("region"), regions, regionLabel);
     $("region").closest("label").hidden = regions.length < 2;
     const region = $("region").value;
