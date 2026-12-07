@@ -382,6 +382,16 @@ class RunTests(unittest.TestCase):
         self.run_with(again)
         self.assertEqual(again.fetched, [])
 
+    def test_fetching_and_building_can_run_apart(self):
+        status = self.output / "status.json"
+        with mock.patch.object(collect, "log"):
+            collect.run({}, 1, FakeRiot(["M1"]), self.cache, self.output, stage="fetch")
+            self.assertIn("M1", store.load(self.cache))
+            self.assertFalse(status.exists())
+            collect.run({}, 1, None, self.cache, self.output, lambda set_number: {}, stage="build")
+        self.assertTrue(self.read("status.json")["ok"])
+        self.assertEqual(self.read("index.json")["slices"][0]["matches"], 1)
+
     def test_failure_keeps_last_good_stats(self):
         self.run_with(FakeRiot(["M1"]))
         before = self.read("index.json")

@@ -311,46 +311,62 @@ def crawl_regions(clients, records, minutes, rejected, players=None):
     return added
 
 
-def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build,
-        players_cache=None):
-    def stamp_now():
-        return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-
+def fetch(env, minutes, riot, cache, players_cache):
+    """Record our own games, then add new matches to the cache."""
     records = store.load(cache)
     players = store.load_players(players_cache) if players_cache else None
+    clients = [riot] if riot is not None else make_clients(env)
+    home_client = clients[0]
+    riot_ids = our_riot_ids(env, joined_riot_ids(env))
+    record_lp(home_client, env, riot_ids)
+    record_games(home_client, env, riot_ids)
+    rejected = []
+    try:
+        if players is not None:
+            fresh = sum(1 for v in players.values() if not v.get("q"))
+            log(f"Players remembered: {len(players)}, {fresh} not asked about yet.")
+        added = crawl_regions(clients, records, minutes, rejected, players)
+        log(f"Fetched {added} new matches, {added - len(rejected)} of them ranked"
+            f" ({len(clients)} region{'s' if len(clients) != 1 else ''}).")
+    finally:
+        if players is not None:
+            store.save_players(players_cache, store.prune_players(players))
+        if rejected:
+            log(f"Not counted: {rejection_report(rejected)}")
+        records = store.prune(records)
+        store.save(cache, records)  # keep what was fetched, even on failure
+    if rejected and not any(r.get("boards") for r in records.values()):
+        raise RiotError(f"no ranked matches; not counted: {rejection_report(rejected)}")
+
+
+def build(home, cache, output, build_gamedata):
+    """Turn the cached matches into the files the site reads."""
+    set_number, slices = build_slices(store.load(cache), home)
+    publish(output, set_number, slices, stamp_now(), home)
+    log(f"Published {len(slices)} stat slices for set {set_number}.")
+    try:
+        write_json(output / "gamedata.json", build_gamedata(set_number))
+    except (OSError, ValueError, KeyError) as error:
+        # Game data files can lag a new set; stats are still good without them.
+        log(f"::warning::Game data not updated: {error}")
+
+
+def stamp_now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build,
+        players_cache=None, stage="all"):
+    """stage "fetch" only collects matches and "build" only turns them into stats, so the
+    workflow can save the matches in between: building can outlast the job's time limit."""
     error_text = None
     try:
-        clients = [riot] if riot is not None else make_clients(env)
-        home_client = clients[0]
-        home = getattr(home_client, "region", None)
-        riot_ids = our_riot_ids(env, joined_riot_ids(env))
-        record_lp(home_client, env, riot_ids)
-        record_games(home_client, env, riot_ids)
-        rejected = []
-        try:
-            if players is not None:
-                fresh = sum(1 for v in players.values() if not v.get("q"))
-                log(f"Players remembered: {len(players)}, {fresh} not asked about yet.")
-            added = crawl_regions(clients, records, minutes, rejected, players)
-            log(f"Fetched {added} new matches, {added - len(rejected)} of them ranked"
-                f" ({len(clients)} region{'s' if len(clients) != 1 else ''}).")
-        finally:
-            if players is not None:
-                store.save_players(players_cache, store.prune_players(players))
-            if rejected:
-                log(f"Not counted: {rejection_report(rejected)}")
-            records = store.prune(records)
-            store.save(cache, records)  # keep what was fetched, even on failure
-        if rejected and not any(r.get("boards") for r in records.values()):
-            raise RiotError(f"no ranked matches; not counted: {rejection_report(rejected)}")
-        set_number, slices = build_slices(records, home)
-        publish(output, set_number, slices, stamp_now(), home)
-        log(f"Published {len(slices)} stat slices for set {set_number}.")
-        try:
-            write_json(output / "gamedata.json", build_gamedata(set_number))
-        except (OSError, ValueError, KeyError) as error:
-            # Game data files can lag a new set; stats are still good without them.
-            log(f"::warning::Game data not updated: {error}")
+        if stage != "build":
+            fetch(env, minutes, riot, cache, players_cache)
+            if stage == "fetch":
+                return 0  # the build writes the status
+        home = getattr(riot, "region", None) if riot is not None else next(iter(regions_of(env)), None)
+        build(home, cache, output, build_gamedata)
     except RiotError as error:
         error_text = str(error)
         log(f"Collection failed: {error_text}")
@@ -362,7 +378,9 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=float, default=40, help="time budget for fetching")
-    return run(os.environ, parser.parse_args().minutes, players_cache=PLAYERS)
+    parser.add_argument("--stage", choices=("all", "fetch", "build"), default="all")
+    arguments = parser.parse_args()
+    return run(os.environ, arguments.minutes, players_cache=PLAYERS, stage=arguments.stage)
 
 
 if __name__ == "__main__":

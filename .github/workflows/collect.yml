@@ -46,8 +46,8 @@ jobs:
         run: |
           mkdir -p data/public
           if git fetch -q --depth=1 origin data; then git archive FETCH_HEAD | tar -x -C data/public; fi
-      - name: Collect
-        run: python tools/collect.py --minutes "$MINUTES"
+      - name: Fetch matches
+        run: python tools/collect.py --stage fetch --minutes "$MINUTES"
         env:
           MINUTES: ${{ inputs.minutes || '40' }}
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
@@ -69,6 +69,12 @@ jobs:
         with:
           path: data/players.json.gz
           key: players-v1-${{ github.run_id }}
+      # Only after the matches are saved: this can run past the job's time limit.
+      - name: Build stats
+        run: python tools/collect.py --stage build
+        env:
+          RIOT_REGION: ${{ secrets.RIOT_REGION }}
+          RIOT_REGIONS: ${{ inputs.regions || vars.RIOT_REGIONS }}
       - name: Publish to the data branch and redeploy
         if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
         env:
