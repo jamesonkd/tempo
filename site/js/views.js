@@ -236,7 +236,7 @@ function compRow({ comp, letter, label, needs = [], stats, before, game, base })
           ...comp.traits.map((t) => synergyBadge(game, t, { label: false }))) : null,
       el("div", { className: "units" }, ...byCost(game, comp.units).map((u) =>
         championLink(u.id, unitFigure(game, u.id, {
-          items: built.has(u.id) ? itemsFor(u, stats).items : [],
+          items: built.has(u.id) ? itemsFor(u, stats, comp).items : [],
         }))))),
     el("dl", { className: "stats" }, ...numbers.map(([label, value, tone]) =>
       el("div", {}, el("dt", { textContent: label }),

@@ -221,6 +221,8 @@ def most_used_and_best(rows):
 MIN_EXPECTED_TOGETHER = 6  # a pair is only judged when this many boards would hold both by chance
 APART_RATIO = 0.25         # ...and it is "kept apart" when fewer than this share of those do
 APART_PER_UNIT = 4
+MIN_PAIR_BOARDS = 8   # item pairs: a champion's two most used items matter more than the third
+PAIRS_PER_UNIT = 12
 
 
 def kept_apart(held):
@@ -260,6 +262,7 @@ def unit_builds(boards):
     found = collections.defaultdict(lambda: {k: collections.defaultdict(list) for k in kinds})
     held = collections.defaultdict(list)  # placements of boards where the champion held items
     together = collections.defaultdict(list)  # items of each board where it held two or more
+    pair_places = collections.defaultdict(lambda: collections.defaultdict(list))
     for board in boards:
         best = {}  # a board counts once per champion: the copy with the most items
         for unit in board["units"]:
@@ -270,6 +273,9 @@ def unit_builds(boards):
             held[unit].append(board["placement"])
             if len(items) >= 2:
                 together[unit].append([i for i in items if not is_emblem(i)])
+                plain = [i for i in items if not is_emblem(i)]
+                for pair in set(itertools.combinations(plain, 2)):
+                    pair_places[unit][pair].append(board["placement"])
             for item in set(items):
                 found[unit]["emblems" if is_emblem(item) else "items"][item,].append(board["placement"])
             if len(items) == 3:
@@ -283,6 +289,9 @@ def unit_builds(boards):
         }
         if any(rows.values()):
             builds[unit] = {**placement_stats(held[unit]), **rows}
+            pairs = build_rows(pair_places[unit], MIN_PAIR_BOARDS)[:PAIRS_PER_UNIT]
+            if pairs:
+                builds[unit]["pairs"] = pairs
             apart = kept_apart(together[unit])
             if apart:
                 builds[unit]["apart"] = apart

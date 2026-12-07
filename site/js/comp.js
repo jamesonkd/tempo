@@ -64,8 +64,8 @@ function traitsOf(id, stats, game) {
 }
 
 // The card that appears when a champion is hovered, focused or tapped: pictures only.
-function itemCard(unit, stats, game, side) {
-  const { items } = itemsFor(unit, stats);
+function itemCard(unit, stats, game, side, comp) {
+  const { items } = itemsFor(unit, stats, comp);
   const traits = traitsOf(unit.id, stats, game);
   const picture = (table, id, className) => {
     const node = tile(table, id, className);
@@ -134,14 +134,14 @@ export function board({ comp, stats, game, positions, onMove }) {
       if (stars.has(id)) slot.append(el("span", { className: "stars", textContent: "★★★" }));
       if (built.has(id)) {
         slot.append(el("span", { className: "slot-items" },
-          ...itemsFor(unit, stats).items.map((i) => tile(game?.items, i, "small"))));
+          ...itemsFor(unit, stats, comp).items.map((i) => tile(game?.items, i, "small"))));
       }
       if (!onMove) {
         untitle(slot);
         const row = Math.floor(cell / COLUMNS);
         const column = cell % COLUMNS;
         attachCard(slot, itemCard(unit, stats, game,
-          `${row < 2 ? "below" : "above"} ${column < 2 ? "left" : column > 4 ? "right" : ""}`), id);
+          `${row < 2 ? "below" : "above"} ${column < 2 ? "left" : column > 4 ? "right" : ""}`, comp), id);
       }
     }
     if (onMove) {
@@ -206,10 +206,10 @@ const lines = (text) => String(text ?? "").split("\n").map((l) => l.trim()).filt
 const paragraph = (text) => el("p", { className: "written", textContent: text });
 
 // A champion under the board, with the same item card.
-function rosterUnit(unit, stats, game) {
+function rosterUnit(unit, stats, game, comp) {
   const figure = unitFigure(game, unit.id, { caption: percent(unit.share) });
   untitle(figure);
-  const card = itemCard(unit, stats, game, "above");
+  const card = itemCard(unit, stats, game, "above", comp);
   // Pull the card back in if it would run off the right of the screen.
   figure.onpointerenter = figure.onfocusin = () => {
     card.style.marginLeft = "";
@@ -358,7 +358,7 @@ function guideArea({ comp, stats, game }) {
           ? "Positions from your guide. The top row is the front line."
           : "Suggested positions, based on usual items. The top row is the front line." }),
       el("div", { className: "units roster" }, ...byCost(game, comp.units).map((u) =>
-        rosterUnit(u, stats, game))),
+        rosterUnit(u, stats, game, comp))),
       el("p", { className: "muted small", textContent: "The percentage is how often each unit is on the final board." }));
 
     let writing;

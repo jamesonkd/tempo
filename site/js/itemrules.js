@@ -15,24 +15,42 @@ const OVERLAP = [
   ["DA_IonicSpark", "DA_VoidStaff"],
 ];
 
+// Effects a comp only needs once. Two anti-heal items, or two armor or magic penetration items,
+// on different champions mostly duplicate each other, so a comp's items are chosen to cover each
+// effect with one item. (Only listed items count; others are unaffected.)
+const EFFECTS = {
+  "anti-heal": ["DA_Morellonomicon", "DA_RedBuff", "DA_SunfireCape"],
+  "armor penetration": ["DA_LastWhisper"],
+  "magic penetration": ["DA_VoidStaff"],
+};
+
 const alone = (id) => ALONE.includes(id);
+
+// The effects an item brings, radiant versions included.
+export const effectsOf = (id) => Object.entries(EFFECTS)
+  .filter(([, ids]) => ids.some((i) => id === i || id === `${i}Radiant` || id === `${i}_Radiant`))
+  .map(([name]) => name);
 
 // Can this item be suggested next to the ones already chosen? (The same item twice is fine: a
 // champion can hold two Gargoyle Stoneplates.)
-export function fits(chosen, id) {
+// `covered` holds effects other champions in the comp already bring.
+export function fits(chosen, id, covered = new Set()) {
   if (alone(id)) return chosen.length === 0;
   if (chosen.some(alone)) return false;
+  if (effectsOf(id).some((e) => covered.has(e))) return false;
+  if (effectsOf(id).some((e) => chosen.some((c) => c !== id && effectsOf(c).includes(e)))) return false;
   return !OVERLAP.some((pair) => pair.includes(id) && chosen.some((c) => c !== id && pair.includes(c)));
 }
 
 // Up to `max` items from a best-first list, skipping any that don't fit the ones before them.
-export function compatible(ids, max = 3) {
+export function compatible(ids, max = 3, covered = new Set()) {
   const chosen = [];
   for (const id of ids) {
-    if (chosen.length < max && fits(chosen, id)) chosen.push(id);
+    if (chosen.length < max && fits(chosen, id, covered)) chosen.push(id);
   }
   return chosen;
 }
 
 // Is this a set a champion could really hold?
-export const possible = (ids) => compatible(ids, ids.length).length === ids.length;
+export const possible = (ids, covered = new Set()) =>
+  compatible(ids, ids.length, covered).length === ids.length;

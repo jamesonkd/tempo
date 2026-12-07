@@ -1,5 +1,5 @@
 // Loading the collector's files, and small helpers for reading them.
-import { compatible, fits, possible } from "./itemrules.js";
+import { compatible, effectsOf, fits, possible } from "./itemrules.js";
 import { groupFamilies } from "./families.js";
 
 const cache = new Map();
@@ -59,26 +59,70 @@ export function recipeOf(game, id) {
 // You can't count on being offered these, so they aren't recommended.
 const plannable = (id) => !["artifact", "radiant"].includes(itemKind(id));
 
-// The champion's usual three items: its most played set, then its most held single items.
-export function usualItems(id, stats) {
+// The champion's usual three items. Its most used pair of items comes first (a tank's two key
+// items matter more than whichever third one it happens to hold), then the most played set that
+// has that pair, else its most held single item that goes with them.
+export function usualItems(id, stats, covered = new Set()) {
   const build = stats.builds?.[id];
   if (!build) return [];
   const most = (rows) => [...rows].sort((a, b) => b.boards - a.boards);
-  const set = most(build.sets).find((r) => r.items.every((i) => itemKind(i) === "normal")
-    && possible(r.items));
+  const usable = (items) => items.every((i) => itemKind(i) === "normal" && plannable(i))
+    && possible(items, covered);
+  const holds = (set, pair) => {
+    const rest = [...set];
+    return pair.every((i) => { const at = rest.indexOf(i); if (at < 0) return false; rest.splice(at, 1); return true; });
+  };
+  for (const { items: pair } of most(build.pairs ?? []).filter((r) => usable(r.items))) {
+    const set = most(build.sets).find((r) => usable(r.items) && holds(r.items, pair));
+    if (set) return set.items;
+    const third = most(build.items).map((r) => r.items[0])
+      .find((i) => usable([...pair, i]));
+    return third ? [...pair, third] : pair;
+  }
+  const set = most(build.sets).find((r) => usable(r.items));
   return set ? set.items : compatible(most(build.items).map((r) => r.items[0])
-    .filter((i) => itemKind(i) === "normal"));
+    .filter((i) => itemKind(i) === "normal"), 3, covered);
 }
 
 // Up to three finished items for a champion, taken from a set of items that boards really held
 // together. The comp's own most used items say which set to take; a set nobody built, such as
 // three popular items that could not be held at once, is never suggested.
-export function itemsFor(unit, stats) {
+export function itemsFor(unit, stats, comp = null) {
+  // Inside a comp, items are chosen carry first so no effect is covered twice.
+  if (comp) {
+    const chosen = compItems(comp, stats).get(unit.id);
+    if (chosen) return chosen;
+  }
+  return chooseItems(unit, stats, new Set());
+}
+
+const byComp = new WeakMap();
+
+// What each built champion of a comp should hold, in the order of builtUnits (carry first).
+function compItems(comp, stats) {
+  if (byComp.has(comp)) return byComp.get(comp);
+  const covered = new Set();
+  const result = new Map();
+  const rate = (u) => u.topItems[0].boards / u.highBoards;
+  const order = comp.units
+    .filter((u) => u.topItems?.length && rate(u) >= 0.25)
+    .sort((a, b) => (b.id === comp.carry) - (a.id === comp.carry) || rate(b) - rate(a))
+    .slice(0, 3);
+  for (const unit of order) {
+    const chosen = chooseItems(unit, stats, covered);
+    chosen.items.forEach((i) => effectsOf(i).forEach((e) => covered.add(e)));
+    result.set(unit.id, chosen);
+  }
+  byComp.set(comp, result);
+  return result;
+}
+
+function chooseItems(unit, stats, covered) {
   const enough = Math.max(5, 0.15 * (unit.highBoards ?? 0));
   const wanted = compatible((unit.topItems ?? [])
-    .filter((i) => i.boards >= enough && plannable(i.id)).map((i) => i.id));
+    .filter((i) => i.boards >= enough && plannable(i.id)).map((i) => i.id), 3, covered);
   const sets = (stats.builds?.[unit.id]?.sets ?? [])
-    .filter((r) => r.items.every((i) => itemKind(i) === "normal") && possible(r.items));
+    .filter((r) => r.items.every((i) => itemKind(i) === "normal") && possible(r.items, covered));
   // The set sharing most items with what this comp uses; ties go to the more played set.
   const shared = (r) => r.items.filter((i) => wanted.includes(i)).length;
   const real = [...sets].sort((a, b) => shared(b) - shared(a) || b.boards - a.boards)
@@ -94,8 +138,8 @@ export function itemsFor(unit, stats) {
       return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(plannable);
     };
     if (items.length < 3) {
-      for (const id of [...usualItems(unit.id, stats), ...elsewhere()]) {
-        if (items.length < 3 && fits(items, id)) items.push(id);
+      for (const id of [...usualItems(unit.id, stats, covered), ...elsewhere()]) {
+        if (items.length < 3 && fits(items, id, covered)) items.push(id);
       }
     }
   }

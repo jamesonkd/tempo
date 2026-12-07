@@ -207,6 +207,13 @@ class BuildTests(unittest.TestCase):
         self.assertIn(["Q", "Y"], [r["items"] for r in apart])
         self.assertNotIn(["X", "Z"], [r["items"] for r in apart])
 
+    def test_a_champions_most_used_item_pairs_are_kept_whatever_the_third_item(self):
+        boards = (self.boards(6, 2, ["X", "Y", "P"]) + self.boards(6, 3, ["X", "Y", "Q"])
+                  + self.boards(3, 4, ["X", "Z", "Q"]))
+        pairs = aggregate.unit_builds(boards)["A"]["pairs"]
+        self.assertEqual(pairs[0]["items"], ["X", "Y"])
+        self.assertEqual(pairs[0]["boards"], 12)
+
     def test_comp_emblems_show_share_and_usual_holder(self):
         boards = self.boards(3, 2, ["T_X_Emblem"]) + self.boards(7, 6, [])
         row = aggregate.comp_emblems(boards)[0]

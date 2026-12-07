@@ -61,7 +61,7 @@ export function playPage({ stats, game, id }) {
           ...carries.map((unit) => el("div", { className: "carry" },
             tile(game?.champions, unit.id, "holder"),
             el("span", { textContent: nameIn(game?.champions, unit.id) }),
-            ...itemsFor(unit, stats).items.map((i) => tile(game?.items, i, "medium"))))) : null,
+            ...itemsFor(unit, stats, comp).items.map((i) => tile(game?.items, i, "medium"))))) : null,
         parts.length ? block("Take first",
           el("div", { className: "priority" }, ...parts.map((p) => tile(game?.items, p, "medium"))))
           : null,
