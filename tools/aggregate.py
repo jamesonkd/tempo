@@ -25,13 +25,55 @@ def similarity(a, b):
     return len(a & b) / len(a | b) if a | b else 0.0
 
 
-def nearest(units, centers):
-    best, score = None, 0.0
-    for index, center in enumerate(centers):
-        value = similarity(units, center)
-        if value > score:
-            best, score = index, value
-    return best, score
+class Centers:
+    """Comp centers that can be searched all at once.
+
+    Comparing a board with thousands of centers one by one took hours. Instead each champion
+    keeps a number whose bits say which centers run it; adding those up counts, for every center
+    together, how many champions it shares with the board.
+    """
+
+    def __init__(self):
+        self.count = 0
+        self.running = collections.defaultdict(int)  # champion: bits of the centers running it
+        self.sized = collections.defaultdict(int)    # champions in a center: bits of those centers
+
+    def add(self, units):
+        bit = 1 << self.count
+        for unit in units:
+            self.running[unit] |= bit
+        self.sized[len(units)] |= bit
+        self.count += 1
+
+    def nearest(self, units):
+        """The first of the most similar centers, as (number, similarity), if it is similar
+        enough to be the same comp; otherwise (None, 0)."""
+        digits = []  # the shared count of every center, in binary, one number per digit
+        for unit in units:
+            carry = self.running.get(unit, 0)
+            for place, digit in enumerate(digits):
+                digits[place], carry = digit ^ carry, digit & carry
+                if not carry:
+                    break
+            if carry:
+                digits.append(carry)
+        best, found = 0.0, 0
+        for shared in range(min(len(units), (1 << len(digits)) - 1), 0, -1):
+            if shared / len(units) < max(best, SIMILARITY):
+                break  # sharing this few can no longer win
+            exact = (1 << self.count) - 1
+            for place, digit in enumerate(digits):
+                exact &= digit if shared >> place & 1 else ~digit
+            if not exact:
+                continue
+            for size, centers in self.sized.items():
+                value = shared / (len(units) + size - shared)
+                if value >= SIMILARITY and value >= best and exact & centers:
+                    found = exact & centers | (found if value == best else 0)
+                    best = value
+        if not found:
+            return None, 0.0
+        return (found & -found).bit_length() - 1, best
 
 
 def core_units(boards):
@@ -41,23 +83,26 @@ def core_units(boards):
 
 def cluster(boards):
     """Two passes: find leaders, then reassign every board to the nearest core."""
-    centers, groups = [], []
+    centers, groups = Centers(), []
     for board in boards:
         units = units_of(board)
         if not units:
             continue
-        index, score = nearest(units, centers)
-        if score >= SIMILARITY:
-            groups[index].append(board)
-        else:
-            centers.append(units)
+        index, _ = centers.nearest(units)
+        if index is None:
+            centers.add(units)
             groups.append([board])
+        else:
+            groups[index].append(board)
 
     cores = list(dict.fromkeys(core_units(g) for g in groups if len(g) >= MIN_COMP_BOARDS))
     final = [[] for _ in cores]
+    searchable = Centers()
+    for core in cores:
+        searchable.add(core)
     for board in boards:
-        index, score = nearest(units_of(board), cores)
-        if score >= SIMILARITY:
+        index, _ = searchable.nearest(units_of(board))
+        if index is not None:
             final[index].append(board)
     return [part for g in final for part in split_by_trait(g)]
 

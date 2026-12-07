@@ -197,8 +197,12 @@ def build_slices(records, home=None):
     for patch in sorted({r["patch"] for r in ranked}, key=store.patch_key, reverse=True):
         in_patch = [r for r in ranked if r["patch"] == patch]
         # Worked out once from every rank and region: more boards give a surer answer.
-        champion_traits = {**traits.champion_traits([b for r in in_patch for b in r["boards"]]),
-                           **traits.known_traits(set_number)}
+        written = traits.known_traits(set_number)
+        champion_traits = traits.champion_traits([b for r in in_patch for b in r["boards"]], written)
+        changed = sorted(c for c, listed in written.items()
+                         if sorted(listed) != champion_traits.get(c, []))
+        if changed:
+            log(f"::warning::Patch {patch} games disagree with the trait list for: {', '.join(changed)}")
         where = {r["id"]: store.region_of(r["id"]) or home for r in in_patch}
         present = sorted({w for w in where.values() if w}, key=lambda w: (w != home, w))
         groups = [(GLOBAL, in_patch)]

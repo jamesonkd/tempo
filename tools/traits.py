@@ -14,6 +14,7 @@ MIN_CHAMPION_BOARDS = 30  # rarer champions can't be judged
 MIN_ACTIVE_BOARDS = 20
 MAX_WRONG = 0.04          # share of a trait's boards the answer may fail to explain
 RIDGE = 1.0
+STALE = 0.005             # a written trait wrong on more of its boards than this is checked again
 
 
 def known_traits(set_number, folder=None):
@@ -44,24 +45,28 @@ def solve(matrix, vector):
     return answer
 
 
-def champion_traits(boards):
-    """{champion: [trait, ...]}"""
+def champion_traits(boards, known=None):
+    """{champion: [trait, ...]}
+
+    With a written table (`known`), each trait in it is checked against the boards and only
+    solved for when it no longer fits, as when a patch moves a champion to another trait.
+    """
+    known = known or {}
     lineups = [sorted({u["id"] for u in b["units"]}) for b in boards]
     seen = collections.Counter(c for lineup in lineups for c in lineup)
     champions = sorted(c for c, n in seen.items() if n >= MIN_CHAMPION_BOARDS)
     if not champions:
-        return {}
+        return dict(known)
+    # Rare champions are numbered after the others: the written table still counts them.
+    judged = len(champions)
+    champions += sorted((set(seen) | set(known)) - set(champions))
     index = {c: i for i, c in enumerate(champions)}
-    lineups = [[index[c] for c in lineup if c in index] for lineup in lineups]
+    lineups = [[index[c] for c in lineup] for lineup in lineups]
     on = [set() for _ in champions]  # boards each champion is on
-    gram = [[0.0] * len(champions) for _ in champions]
     for number, lineup in enumerate(lineups):
         for i in lineup:
             on[i].add(number)
-            for j in lineup:
-                gram[i][j] += 1
-    for i in range(len(champions)):
-        gram[i][i] += RIDGE
+    solving = None  # (lineups, on, gram) of the champions that can be judged, made when needed
 
     counts = collections.defaultdict(dict)  # trait: {board: champions counted}
     boosted = collections.defaultdict(set)  # trait: boards where an emblem muddies the count
@@ -73,17 +78,63 @@ def champion_traits(boards):
                 if "Emblem" in item:
                     boosted[item].add(number)
 
-    found = collections.defaultdict(list)
+    written = collections.defaultdict(set)
+    for champion, listed in known.items():
+        for trait in listed:
+            written[trait].add(index[champion])
+
+    found = collections.defaultdict(set)
+    for trait, members in written.items():
+        for i in members:
+            found[champions[i]].add(trait)
     for trait, active in sorted(counts.items()):
         # Emblem IDs hold the trait's ID: DA_Band19_Emblem goes with DA_Band19.
         skip = set().union(*(n for item, n in boosted.items() if item.startswith(f"{trait}_")))
         active = {n: c for n, c in active.items() if n not in skip and c}
         if len(active) < MIN_ACTIVE_BOARDS:
             continue
-        members = explain(active, skip, lineups, on, gram)
-        for i in members or ():
-            found[champions[i]].append(trait)
-    return dict(sorted(found.items()))
+        smallest = min(active.values())
+        before = written.get(trait)
+        if before is not None:
+            wrong_before, relevant = misses(before, active, skip, on, smallest)
+            if wrong_before <= STALE * relevant:
+                continue
+        if solving is None:
+            solving = prepare(lineups, judged)
+        members = explain(active, skip, *solving)
+        if members is None:
+            continue
+        if before is not None:
+            members |= {i for i in before if i >= judged}  # too rare to judge: leave as written
+            if misses(members, active, skip, on, smallest)[0] * 2 >= wrong_before:
+                continue  # not clearly better than the written list
+        for i in (before or set()) - members:
+            found[champions[i]].discard(trait)
+        for i in members:
+            found[champions[i]].add(trait)
+    return {c: sorted(listed) for c, listed in sorted(found.items()) if listed}
+
+
+def prepare(lineups, judged):
+    lineups = [[i for i in lineup if i < judged] for lineup in lineups]
+    on = [set() for _ in range(judged)]
+    gram = [[0.0] * judged for _ in range(judged)]
+    for number, lineup in enumerate(lineups):
+        for i in lineup:
+            on[i].add(number)
+            for j in lineup:
+                gram[i][j] += 1
+    for i in range(judged):
+        gram[i][i] += RIDGE
+    return lineups, on, gram
+
+
+def misses(members, active, skip, on, smallest):
+    """(boards these champions fail to explain, boards that say anything about the trait)."""
+    have = collections.Counter(number for i in members for number in on[i])
+    relevant = (set(active) | {n for n, units in have.items() if units >= smallest}) - skip
+    wrong = sum((have[n] if have[n] >= smallest else 0) != active.get(n, 0) for n in relevant)
+    return wrong, len(relevant)
 
 
 def explain(active, skip, lineups, on, gram):

@@ -292,6 +292,17 @@ class ChampionTraitTests(unittest.TestCase):
         found = traits.champion_traits(boards)
         self.assertNotIn("Noise", {t for values in found.values() for t in values})
 
+    def test_a_written_list_that_still_fits_is_kept(self):
+        written = {c: sorted(t) for c, t in self.truth.items() if t}
+        self.assertEqual(traits.champion_traits(self.boards(), written), written)
+
+    def test_a_champion_moved_to_another_trait_by_a_patch_is_noticed(self):
+        written = {c: sorted(t) for c, t in self.truth.items() if t}
+        written["B"] = ["Red"]  # the games now count B as Big too
+        written["E"] = ["Big"]  # and E no longer is
+        found = traits.champion_traits(self.boards(), written)
+        self.assertEqual({c: set(found.get(c, [])) for c in self.truth}, self.truth)
+
 
 class KnownTraitTests(unittest.TestCase):
     def test_written_down_traits_are_read_and_a_missing_set_gives_none(self):

@@ -1,9 +1,28 @@
+import random
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import aggregate  # noqa: E402
+
+
+class CenterSearchTests(unittest.TestCase):
+    def test_finds_the_same_center_as_comparing_one_by_one(self):
+        rng = random.Random(1)
+
+        def lineup():
+            return frozenset(rng.sample("ABCDEFGHIJKL", rng.randint(1, 10)))
+
+        centers, searchable = [], aggregate.Centers()
+        for _ in range(200):
+            units = lineup()
+            scores = [aggregate.similarity(units, c) for c in centers]
+            best = max(scores, default=0)
+            expected = ((scores.index(best), best) if best >= aggregate.SIMILARITY else (None, 0.0))
+            self.assertEqual(searchable.nearest(units), expected)
+            centers.append(lineup())
+            searchable.add(centers[-1])
 
 
 class TraitSplitTests(unittest.TestCase):
