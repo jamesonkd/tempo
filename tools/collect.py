@@ -35,6 +35,7 @@ PLAYERS = ROOT / "data" / "players.json.gz"
 RECHECK_SECONDS = 3 * 3600   # a player asked about more recently than this has few new games
 OVERLAP_SECONDS = 3600       # ask from a little before the last check, in case of late-arriving games
 RANK_RECHECK_SECONDS = 7 * 24 * 3600  # how long a player's looked-up rank is trusted
+UNREADABLE_LIMIT = 3         # rejected player IDs in a row before the old ones are forgotten
 
 
 def log(message):
@@ -111,6 +112,20 @@ def verified_tier(riot, known, puuid, stamp):
     return known["t"]
 
 
+def forget_old_players(players, region, stamp):
+    """Drop a region's players not seen during this crawl. Returns how many.
+
+    Riot's player IDs only work with keys from the account that fetched them, so after moving to
+    another account's key the remembered ones are rejected. The ladders just read, and games
+    fetched with this key, give working ones.
+    """
+    old = [p for p, v in players.items()
+           if v.get("r") == region and stamp not in (v.get("v"), v.get("q"), v.get("f"))]
+    for puuid in old:
+        del players[puuid]
+    return len(old)
+
+
 def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle,
           rejected=None, players=None):
     """Add unseen matches to records until the time budget runs out.
@@ -130,10 +145,12 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
         notes = "; ".join(getattr(riot, "ladder_notes", []))
         raise RiotError(f"the ladders returned no players ({notes})")
     region = getattr(riot, "region", None)
-    added = failures = 0
+    added = failures = unreadable = 0
     for puuid, tier, known in order:
         if clock() >= deadline:
             break
+        if known is not None and puuid not in players:
+            continue  # forgotten since the list was made
         try:
             if known is not None:
                 tier = verified_tier(riot, known, puuid, stamp)
@@ -163,9 +180,14 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
                             players.setdefault(other, {"t": tier, "r": region, "q": 0, "f": stamp})
             if known is not None and finished:
                 known["q"] = stamp
-            failures = 0
+            failures = unreadable = 0
         except RiotError as error:
             failures += 1
+            unreadable = unreadable + 1 if error.status == 400 and known is not None else 0
+            if unreadable == UNREADABLE_LIMIT:
+                dropped = forget_old_players(players, region, stamp)
+                log(f"Riot rejected remembered player IDs in {region}; forgot {dropped} old ones.")
+                failures = unreadable = 0
             if stop_run(error) or failures >= 10:
                 raise
     return added
@@ -262,17 +284,39 @@ def joined_riot_ids(env):
         return []
 
 
+def account_name(env, riot_ids, riot_id):
+    """Which account this is, for logs that must not show the Riot ID."""
+    for key in ("RIOT_ID", "FRIEND_RIOT_ID"):
+        if env.get(key, "").strip().lower() == riot_id.lower():
+            return f"the {key} secret"
+    return f"account {riot_ids.index(riot_id) + 1} (entered when joining the site)"
+
+
+def each_account(env, riot_ids, task, action):
+    """Run action(riot_id) for every account, so one bad ID doesn't stop the others."""
+    results = []
+    for riot_id in riot_ids:
+        try:
+            results.append(action(riot_id))
+        except Exception as error:  # our own accounts must not stop the public stats
+            # Only the type: messages from these libraries can contain private values.
+            detail = str(error) if isinstance(error, RiotError) else type(error).__name__
+            log(f"::warning::{task} failed for {account_name(env, riot_ids, riot_id)}: {detail}")
+    return results
+
+
 def record_games(riot, env, riot_ids):
     secret = env.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if not riot_ids or not secret:
         return
     try:
         exists, create = mygames.firestore_store(secret)
-        added = mygames.record(riot, riot_ids, exists, create)
-        log(f"Saved {added} new game(s) for {len(riot_ids)} account(s).")
     except Exception as error:  # our games must not stop the public stats
-        detail = str(error) if isinstance(error, RiotError) else type(error).__name__
-        log(f"::warning::Saving our games failed: {detail}")
+        log(f"::warning::Saving our games failed: {type(error).__name__}")
+        return
+    added = each_account(env, riot_ids, "Saving games",
+                         lambda one: mygames.record(riot, [one], exists, create))
+    log(f"Saved {sum(added)} new game(s) for {len(added)} of {len(riot_ids)} account(s).")
 
 
 def record_lp(riot, env, riot_ids):
@@ -281,12 +325,12 @@ def record_lp(riot, env, riot_ids):
         log("LP not recorded: RIOT_ID or FIREBASE_SERVICE_ACCOUNT is not set.")
         return
     try:
-        ranked = lp.record(riot, riot_ids, lp.firestore_writer(secret))
-        log(f"LP recorded for {ranked} of {len(riot_ids)} account(s).")
+        write = lp.firestore_writer(secret)
     except Exception as error:  # LP must not stop the public stats
-        # Only the type: messages from these libraries can contain private values.
-        detail = str(error) if isinstance(error, RiotError) else type(error).__name__
-        log(f"::warning::LP recording failed: {detail}")
+        log(f"::warning::LP recording failed: {type(error).__name__}")
+        return
+    ranked = each_account(env, riot_ids, "LP recording", lambda one: lp.record(riot, [one], write))
+    log(f"LP recorded for {sum(ranked)} of {len(riot_ids)} account(s).")
 
 
 def make_clients(env):
@@ -303,7 +347,8 @@ def make_clients(env):
 
 def crawl_regions(clients, records, minutes, rejected, players=None):
     """Share the time between the regions. A region that fails doesn't stop the others."""
-    added = 0
+    added = failed = 0
+    before = len(records)
     for number, client in enumerate(clients):
         deadline = time.monotonic() + minutes * 60 / len(clients)
         try:
@@ -312,6 +357,9 @@ def crawl_regions(clients, records, minutes, rejected, players=None):
             if stop_run(error) or len(clients) == 1:
                 raise
             log(f"::warning::Collecting from {client.region} failed: {error}")
+            failed, last = failed + 1, error
+    if failed == len(clients) and len(records) == before:
+        raise RiotError(f"every region failed, the last with: {last}", last.status)
     return added
 
 

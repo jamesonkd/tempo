@@ -581,6 +581,22 @@ class RegionTests(unittest.TestCase):
                                   {}, 1, [])
 
 
+class AccountTests(unittest.TestCase):
+    def test_one_bad_riot_id_does_not_stop_the_others_or_show_in_the_log(self):
+        def action(riot_id):
+            if riot_id == "Bad#1":
+                raise RiotError("HTTP 404: not found", 404)
+            return 1
+
+        env = {"RIOT_ID": "Bad#1", "FRIEND_RIOT_ID": "Good#2"}
+        with mock.patch.object(collect, "log") as log:
+            done = collect.each_account(env, ["Bad#1", "Good#2"], "Saving games", action)
+        self.assertEqual(done, [1])
+        message = log.call_args.args[0]
+        self.assertIn("the RIOT_ID secret", message)
+        self.assertNotIn("Bad#1", message)
+
+
 class PlayerPoolTests(unittest.TestCase):
     class Riot(FakeRiot):
         region = "americas"
@@ -608,6 +624,31 @@ class PlayerPoolTests(unittest.TestCase):
     def crawl(self, riot, players, now=1_000_000, deadline=10**9):
         return collect.crawl(riot, {}, deadline, clock=lambda: 0, now=lambda: now,
                              shuffle=lambda items: None, players=players)
+
+    def test_ids_from_another_accounts_key_are_forgotten(self):
+        class Switched(self.Riot):
+            def match_ids(self, puuid, start_time):
+                if puuid.startswith("old"):
+                    raise RiotError("HTTP 400: request failed", 400)
+                return super().match_ids(puuid, start_time)
+
+        players = {f"old-{i}": {"t": "master", "r": "americas", "q": 0, "f": 1, "v": 999_999}
+                   for i in range(50)}
+        players["old-elsewhere"] = {"t": "master", "r": "europe", "q": 0, "f": 1}
+        with mock.patch.object(collect, "log"):
+            added = self.crawl(Switched(["NA1_1"]), players)
+        self.assertEqual(added, 1)
+        self.assertEqual([p for p in players if p.startswith("old")], ["old-elsewhere"])
+
+    def test_a_run_where_every_region_fails_is_a_failure(self):
+        class Down(FakeRiot):
+            region = "americas"
+
+            def ladder(self, tier):
+                raise RiotError("down", 500)
+
+        with mock.patch.object(collect, "log"), self.assertRaises(RiotError):
+            collect.crawl_regions([Down([]), Down([])], {}, 1, [])
 
     def test_opponents_join_the_pool_with_the_rank_of_the_game(self):
         players = {}
