@@ -4,10 +4,17 @@
 // These take every slot: nothing else can be held with them.
 const ALONE = ["DA_ThiefsGloves", "DA_ThiefsGlovesRadiant"];
 
-// Items that give a champion the same effect, so a second one adds little. Only one of each group
-// is suggested together. Red Buff and Morellonomicon both apply burn and anti-heal, which does not
-// stack, so a champion that hits several enemies wants one of them.
-const OVERLAP = [["DA_RedBuff", "DA_Morellonomicon"]];
+// Pairs that are not suggested together. They were found from the games (a champion rarely holds
+// both although each is common on it) and each was confirmed by hand. Only the pair itself is
+// ruled out: either item can still go with others.
+const OVERLAP = [
+  ["DA_Morellonomicon", "DA_RedBuff"],         // both apply burn and anti-heal
+  ["DA_BlueBuff", "DA_SpearOfShojin"],
+  ["DA_Morellonomicon", "DA_StrikersFlail"],
+  ["DA_SpiritVisage", "DA_SpiritVisage_Radiant"],
+  ["DA_Bloodthirster", "DA_HextechGunblade"],
+  ["DA_IonicSpark", "DA_VoidStaff"],
+];
 
 const alone = (id) => ALONE.includes(id);
 
@@ -15,7 +22,7 @@ const alone = (id) => ALONE.includes(id);
 export function fits(chosen, id) {
   if (alone(id)) return chosen.length === 0;
   if (chosen.some(alone) || chosen.includes(id)) return false;
-  return !OVERLAP.some((group) => group.includes(id) && chosen.some((c) => group.includes(c)));
+  return !OVERLAP.some((pair) => pair.includes(id) && chosen.some((c) => pair.includes(c)));
 }
 
 // Up to `max` items from a best-first list, skipping any that don't fit the ones before them.
