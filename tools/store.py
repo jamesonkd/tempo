@@ -10,7 +10,7 @@ import re
 
 RANKED_QUEUE = 1100
 KEEP_PATCHES = 2
-MAX_MATCHES = 20000
+MAX_MATCHES = 60000
 # Set 19 matches carry no readable version, so their patch comes from the date
 # played. Add each new patch from Riot's TFT patch schedule:
 # https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics
