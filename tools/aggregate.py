@@ -8,6 +8,8 @@ import hashlib
 
 SIMILARITY = 0.6     # Jaccard overlap of unit sets for two boards to be the same comp
 CORE_SHARE = 0.5     # a unit is core if at least this share of a comp's boards run it
+VERSION_SPARE = 1    # champions the smaller of two cores may have of its own and still be one comp
+REFINE_ROUNDS = 2    # times the cores are worked out again from the boards they gathered
 MIN_COMP_BOARDS = 20
 MIN_ENTRY_BOARDS = 10
 MIN_SET_BOARDS = 5  # three-item sets; the site marks any under its FEW (20) as small samples
@@ -81,30 +83,67 @@ def core_units(boards):
     return frozenset(u for u, n in counts.items() if n >= CORE_SHARE * len(boards))
 
 
-def cluster(boards):
-    """Two passes: find leaders, then reassign every board to the nearest core."""
+def leaders(boards):
+    """First grouping: the most common lineups lead, so the result doesn't depend on which
+    matches happened to come first."""
+    lineups = [units_of(board) for board in boards]
+    seen = collections.Counter(lineups)
+    order = sorted(range(len(boards)), key=lambda i: (-seen[lineups[i]], sorted(lineups[i])))
     centers, groups = Centers(), []
-    for board in boards:
-        units = units_of(board)
-        if not units:
+    for i in order:
+        if not lineups[i]:
             continue
-        index, _ = centers.nearest(units)
+        index, _ = centers.nearest(lineups[i])
         if index is None:
-            centers.add(units)
-            groups.append([board])
+            centers.add(lineups[i])
+            groups.append([boards[i]])
         else:
-            groups[index].append(board)
+            groups[index].append(boards[i])
+    return groups
 
-    cores = list(dict.fromkeys(core_units(g) for g in groups if len(g) >= MIN_COMP_BOARDS))
-    final = [[] for _ in cores]
-    searchable = Centers()
+
+def assign(boards, cores):
+    """Each board goes to the most similar core, if any is similar enough."""
+    centers = Centers()
     for core in cores:
-        searchable.add(core)
+        centers.add(core)
+    groups = [[] for _ in cores]
     for board in boards:
-        index, _ = searchable.nearest(units_of(board))
+        index, _ = centers.nearest(units_of(board))
         if index is not None:
-            final[index].append(board)
-    return [part for g in final for part in split_by_trait(g)]
+            groups[index].append(board)
+    return groups
+
+
+def merge_versions(cores, groups):
+    """Join the groups that are the same comp with a champion more or less.
+
+    Listed apart, the version with the extra champion looks far stronger only because reaching
+    it takes surviving longer, and which versions got their own entry changed from run to run.
+    The biggest groups are kept and smaller ones join them.
+    """
+    ordered = sorted(zip(cores, groups), key=lambda pair: (-len(pair[1]), sorted(pair[0])))
+    kept = []
+    for core, group in ordered:
+        if len(group) < MIN_COMP_BOARDS:
+            continue
+        home = next((merged for other, merged in kept
+                     if len(core & other) >= min(len(core), len(other)) - VERSION_SPARE), None)
+        if home is None:
+            kept.append((core, list(group)))
+        else:
+            home.extend(group)
+    return [group for _, group in kept]
+
+
+def cluster(boards):
+    """Group boards into comps: find the common lineups, then let each comp's core units gather
+    its boards, merging versions of the same comp, a few times over."""
+    groups = sorted((g for g in leaders(boards) if len(g) >= MIN_COMP_BOARDS), key=len, reverse=True)
+    for _ in range(REFINE_ROUNDS + 1):
+        cores = list(dict.fromkeys(core_units(g) for g in groups))
+        groups = merge_versions(cores, assign(boards, cores))
+    return [part for g in groups for part in split_by_trait(g)]
 
 
 def headline_trait(boards):
@@ -397,6 +436,21 @@ def describe_comp(boards, colors=None):
     }
 
 
+def give_own_ids(comps):
+    """A comp's ID comes from its core units, and splitting by trait can leave two comps with
+    the same core. The biggest keeps the plain ID, so links still find it; the others add their
+    trait to it."""
+    taken = set()
+    for comp in sorted(comps, key=lambda c: -c["boards"]):
+        number = 0
+        plain = comp["id"]
+        while comp["id"] in taken:
+            number += 1
+            comp["id"] = hashlib.sha1(f"{plain}|{comp['trait']}|{number}".encode()).hexdigest()[:10]
+        taken.add(comp["id"])
+    return comps
+
+
 def tier_list(boards, ids_on_board):
     placements = collections.defaultdict(list)
     for board in boards:
@@ -418,7 +472,8 @@ def summarize(matches):
         "matches": len(matches),
         "boards": len(boards),
         "early": len(matches) < EARLY_MATCHES,
-        "comps": sorted((describe_comp(g, colors) for g in cluster(boards)), key=lambda c: c["average"]),
+        "comps": sorted(give_own_ids([describe_comp(g, colors) for g in cluster(boards)]),
+                        key=lambda c: c["average"]),
         "units": tier_list(boards, units_of),
         "items": tier_list(boards, lambda b: {i for u in b["units"] for i in held_items(u)}),
         "traits": tier_list(boards, lambda b: {t["id"] for t in b["traits"]}),

@@ -25,6 +25,42 @@ class CenterSearchTests(unittest.TestCase):
             searchable.add(centers[-1])
 
 
+class VersionTests(unittest.TestCase):
+    def boards(self, units, count, placement):
+        return [{"placement": placement, "level": len(units), "traits": [],
+                 "units": [{"id": u, "items": [], "stars": 1} for u in units]}] * count
+
+    def sizes(self, boards):
+        return sorted(len(group) for group in aggregate.cluster(boards))
+
+    def test_a_comp_with_one_champion_more_is_the_same_comp(self):
+        boards = self.boards("ABCDEFGH", 60, 5) + self.boards("ABCDEFGHI", 40, 2)
+        self.assertEqual(self.sizes(boards), [100])
+
+    def test_cores_that_differ_by_two_champions_stay_apart(self):
+        cores = [frozenset("ABCDEFGH"), frozenset("ABCDEFXY")]
+        groups = [self.boards(sorted(cores[0]), 60, 5), self.boards(sorted(cores[1]), 40, 2)]
+        self.assertEqual([len(g) for g in aggregate.merge_versions(cores, groups)], [60, 40])
+
+    def test_two_comps_with_the_same_core_get_their_own_ids(self):
+        comps = aggregate.give_own_ids([{"id": "abc", "boards": 30, "trait": "Red"},
+                                        {"id": "abc", "boards": 90, "trait": "Big"}])
+        self.assertEqual(comps[1]["id"], "abc")
+        self.assertNotEqual(comps[0]["id"], "abc")
+
+    def test_the_order_of_the_games_does_not_matter(self):
+        rng = random.Random(3)
+        boards = []
+        for _ in range(600):
+            core = rng.choice(["ABCDEF", "UVWXYZ", "ABCUVW"])
+            units = set(rng.sample(core, 5)) | set(rng.sample("123456", 2))
+            boards += self.boards(sorted(units), 1, rng.randint(1, 8))
+        expected = self.sizes(boards)
+        for _ in range(3):
+            rng.shuffle(boards)
+            self.assertEqual(self.sizes(boards), expected)
+
+
 class TraitSplitTests(unittest.TestCase):
     def board(self, placement, traits):
         return {"placement": placement, "level": 9, "units": [{"id": "A", "items": [], "stars": 1}],
