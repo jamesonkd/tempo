@@ -115,7 +115,7 @@ def assign(boards, cores):
     return groups
 
 
-def merge_versions(cores, groups, spare=VERSION_SPARE):
+def merge_versions(cores, groups):
     """Join the groups that are the same comp with a champion more or less.
 
     Listed apart, the version with the extra champion looks far stronger only because reaching
@@ -128,7 +128,7 @@ def merge_versions(cores, groups, spare=VERSION_SPARE):
         if len(group) < MIN_COMP_BOARDS:
             continue
         home = next((merged for other, merged in kept
-                     if len(core & other) >= min(len(core), len(other)) - spare), None)
+                     if len(core & other) >= min(len(core), len(other)) - VERSION_SPARE), None)
         if home is None:
             kept.append((core, list(group)))
         else:
@@ -144,9 +144,24 @@ def cluster(boards):
         cores = list(dict.fromkeys(core_units(g) for g in groups))
         groups = merge_versions(cores, assign(boards, cores))
     parts = [part for g in groups for part in split_by_trait(g)]
-    # Splitting by trait can leave two parts running the very same champions (an emblem or a
-    # star more or less made the difference). Listed twice, one looks strong and one weak.
-    return merge_versions([core_units(p) for p in parts], parts, spare=0)
+    return fold_repeats(parts)
+
+
+def fold_repeats(parts):
+    """Stop the split by trait listing one comp twice.
+
+    Parts running the very same champions are one comp. A smaller part running all but one of a
+    bigger part's champions is that comp left unfinished: listed, it reads as a second, weak
+    comp, and counted into the bigger one it would hide how the finished comp does.
+    """
+    kept = {}  # core champions: boards, biggest first
+    for part in sorted(parts, key=len, reverse=True):
+        core = core_units(part)
+        if core in kept:
+            kept[core] = kept[core] + part
+        elif not any(core < other and len(other - core) == 1 for other in kept):
+            kept[core] = part
+    return list(kept.values())
 
 
 def headline_trait(boards):

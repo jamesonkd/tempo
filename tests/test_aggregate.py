@@ -61,6 +61,24 @@ class VersionTests(unittest.TestCase):
             self.assertEqual(self.sizes(boards), expected)
 
 
+class RepeatTests(unittest.TestCase):
+    def part(self, units, count):
+        return [{"placement": 3, "level": 8, "traits": [], "units": [{"id": u} for u in units]}] * count
+
+    def sizes(self, *parts):
+        return [len(p) for p in aggregate.fold_repeats(list(parts))]
+
+    def test_parts_with_the_same_champions_become_one(self):
+        self.assertEqual(self.sizes(self.part("ABCD", 30), self.part("ABCD", 50)), [80])
+
+    def test_a_smaller_part_one_champion_short_is_left_out(self):
+        self.assertEqual(self.sizes(self.part("ABCD", 50), self.part("ABC", 30)), [50])
+
+    def test_a_bigger_or_two_short_part_stays_its_own_comp(self):
+        self.assertEqual(self.sizes(self.part("ABCD", 30), self.part("ABC", 50)), [50, 30])
+        self.assertEqual(self.sizes(self.part("ABCD", 50), self.part("AB", 30)), [50, 30])
+
+
 class CarryTests(unittest.TestCase):
     def boards(self, count, **items):
         units = [{"id": u, "items": items.get(u, []), "stars": 2} for u in "ABC"]
