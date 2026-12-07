@@ -708,3 +708,8 @@ body[data-welcome] header { display: none; }
   .welcome .google { animation-delay: .6s; }
 }
 @media (max-width: 480px) { .welcome { --w: 80px; } }
+
+/* Comp page: the title with its synergies beside it. */
+.comp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 6px 0 12px; }
+.comp-head h1 { margin: 0; }
+.head-synergies { margin: 0; }

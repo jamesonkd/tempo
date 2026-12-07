@@ -497,12 +497,14 @@ export function compPage({ stats, before, game, id }) {
   return [
     back,
     el("a", { href: `#/play/${id}`, className: "play-link", textContent: "▶ Play view" }),
-    el("h1", {}, compTitle(comp, game),
-      label ? el("span", { className: "variant", textContent: label }) : null,
-      difficultyMark(comp, game), trend(comp, before)),
+    el("div", { className: "comp-head" },
+      el("h1", {}, compTitle(comp, game),
+        label ? el("span", { className: "variant", textContent: label }) : null,
+        difficultyMark(comp, game), trend(comp, before)),
+      comp.traits?.length
+        ? el("ul", { className: "synergy-row head-synergies", ariaLabel: "Synergies" },
+          ...comp.traits.map((t) => synergyBadge(game, t, { label: false }))) : null),
     el("div", { className: "card" }, statBlock(comp)),
-    synergies(comp, game),
-    versions(comp, game),
     guideArea({ comp, stats, game }),
     el("h2", { textContent: "Items on top-4 boards" }),
     built.length
@@ -514,5 +516,6 @@ export function compPage({ stats, before, game, id }) {
               itemLink(item.id, chip(game?.items, item.id)),
               el("small", { textContent: `${item.boards}/${u.highBoards}` }))))))
       : note("No item data yet. It appears after the next collector run."),
+    versions(comp, game),
   ];
 }

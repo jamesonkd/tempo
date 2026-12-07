@@ -126,7 +126,7 @@ const badge = (letter) => el("b", { className: `badge tier-${letter}`, textConte
 
 export const statBlock = (row) =>
   el("dl", { className: "stats" }, ...[
-    ["Average", row.average], ["Top 4", percent(row.top4)],
+    ["Average", row.average.toFixed(2)], ["Top 4", percent(row.top4)],
     ["Win", percent(row.win)], ["Boards", row.boards],
   ].map(([label, value]) =>
     el("div", {}, el("dt", { textContent: label }), el("dd", { textContent: value }))));
