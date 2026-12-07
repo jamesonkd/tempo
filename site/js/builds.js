@@ -16,8 +16,13 @@ const state = { tab: "sets", sort: "average", kind: "normal", search: "" };
 // Every champion's single items, emblems included.
 const singles = (build) => [...build.items, ...build.emblems];
 
+// A small sample is pulled towards no change first, so a lucky handful of games can't rank (or
+// earn a tier) above a result backed by many more. The order and the tiers both use this.
+const SHRINK = 20;
+const steadyChange = (r) => (r.change ?? 0) * r.boards / (r.boards + SHRINK);
+
 // Most helpful first: how much the item improves on the usual placement, lower being better.
-const byChange = (a, b) => (a.change ?? 0) - (b.change ?? 0) || b.boards - a.boards;
+const byChange = (a, b) => steadyChange(a) - steadyChange(b) || b.boards - a.boards;
 
 // What a champion averages anyway, to compare an item against.
 const baseline = (stats, id) =>
@@ -51,19 +56,15 @@ function byItem(stats) {
 // A tier from how much an item improves a champion's placement, not from its place in the list,
 // so several items can share a tier, and a champion can have none in S. A small sample is pulled
 // towards no change first, so a lucky handful of games can't earn a top tier.
-const SHRINK = 20;
 const GRADES = [[-0.5, "S"], [-0.25, "A"], [0, "B"], [0.3, "C"]];
-const gradeOf = (change, boards) => {
-  const steady = change * boards / (boards + SHRINK);
-  return (GRADES.find(([limit]) => steady <= limit) ?? [0, "D"])[1];
-};
+const gradeOf = (row) => (GRADES.find(([limit]) => steadyChange(row) <= limit) ?? [0, "D"])[1];
 
 // Best first, each with a tier by change in placement. Those with too few games to judge go
 // last, without one.
 function graded(rows) {
   const judged = rows.filter((r) => r.boards >= FEW && r.change !== null).sort(byChange);
   return [
-    ...judged.map((r, i) => ({ ...r, letter: gradeOf(r.change, r.boards), place: i })),
+    ...judged.map((r, i) => ({ ...r, letter: gradeOf(r), place: i })),
     ...rows.filter((r) => !judged.includes(r)).sort(byChange)
       .map((r, i) => ({ ...r, letter: null, place: judged.length + i })),
   ];
