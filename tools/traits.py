@@ -131,7 +131,8 @@ def levels(boards):
     for (trait, _), counts in sorted(seen.items()):
         needed = LEVEL_SHARE * sum(counts.values())
         found[trait].append(min((n for n, c in counts.items() if c >= needed), default=min(counts)))
-    return dict(found)
+    # Some traits have two sides with the same counts (True Damage): list each count once.
+    return {trait: sorted(set(needed)) for trait, needed in found.items()}
 
 
 def prepare(lineups, judged):

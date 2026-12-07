@@ -70,6 +70,10 @@ class TraitLevelTests(unittest.TestCase):
         found = traits.levels(self.boards(1, 2, 80) + self.boards(1, 3, 60) + self.boards(2, 4, 30))
         self.assertEqual(found, {"T": [2, 4]})
 
+    def test_levels_sharing_a_count_are_listed_once_in_order(self):
+        found = traits.levels(self.boards(1, 3, 20) + self.boards(2, 5, 20) + self.boards(3, 3, 20))
+        self.assertEqual(found, {"T": [3, 5]})
+
     def test_a_one_off_does_not_lower_a_level(self):
         found = traits.levels(self.boards(1, 3, 200) + self.boards(1, 1, 1))
         self.assertEqual(found, {"T": [3]})
