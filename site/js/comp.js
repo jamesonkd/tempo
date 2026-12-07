@@ -472,18 +472,30 @@ export function lockedUnits(comp, game) {
     el("small", { className: "muted", textContent: `Patch ${UNLOCK_PATCH}` }));
 }
 
-// The boards of one comp that ran different late units, collapsed so the page stays simple.
+// The boards of one comp that ran different late units, as a small table under the items.
 function versions(comp, game) {
   if (!comp.variants?.length) return null;
   const names = (ids) => ids.map((id) => nameIn(game?.champions, id)).join(", ");
   const sorted = [...comp.variants].sort((a, b) => b.main - a.main || b.boards - a.boards);
-  return el("details", { className: "card versions" },
-    el("summary", { textContent: `Versions of this comp (${comp.variants.length})` }),
-    ...sorted.map((v) => el("div", { className: "version-line" },
-      el("strong", { textContent: v.main ? "Usual board" : v.extra.length ? `With ${names(v.extra)}` : `Without ${names(v.missing)}` }),
-      !v.main && v.extra.length && v.missing.length ? el("small", { textContent: ` without ${names(v.missing)}` }) : null,
-      el("span", { className: "muted",
-        textContent: `${v.boards} boards · average ${v.average.toFixed(2)} · top 4 ${percent(v.top4)}` }))),
+  const usual = sorted.find((v) => v.main)?.average;
+  // Against the usual board: a clear gap is marked, a small one is left plain.
+  const tone = (v) => usual === undefined || v.main || Math.abs(v.average - usual) < 0.15 ? ""
+    : v.average < usual ? "better" : "worse";
+  const cell = (text, className = "") => el("td", { textContent: text, className });
+  return el("section", { className: "card versions" },
+    el("h3", { textContent: `Versions of this comp (${comp.variants.length})` }),
+    el("table", { className: "versions-table" },
+      el("thead", {}, el("tr", {}, ...["Version", "Boards", "Average", "Top 4"]
+        .map((h) => el("th", { textContent: h })))),
+      el("tbody", {}, ...sorted.map((v) => el("tr", {},
+        el("td", {},
+          el("strong", { textContent: v.main ? "Usual board"
+            : v.extra.length ? `With ${names(v.extra)}` : `Without ${names(v.missing)}` }),
+          !v.main && v.extra.length && v.missing.length
+            ? el("small", { className: "muted", textContent: `without ${names(v.missing)}` }) : null),
+        cell(v.boards.toLocaleString()),
+        cell(v.average.toFixed(2), tone(v)),
+        cell(percent(v.top4)))))),
     el("small", { className: "muted",
       textContent: "Versions with extra late champions look better because boards that reach them were usually already winning." }));
 }

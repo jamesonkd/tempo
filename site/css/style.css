@@ -357,7 +357,11 @@ body.playing main { width: auto; max-width: none; margin: 0; padding: 10px max(1
 /* Laptop, monitor or tablet held sideways: board and lists side by side, sized to the screen. */
 @media (min-width: 900px) {
   .play { grid-template-columns: minmax(0, calc((100vh - 290px) * 2 + 24px)) minmax(370px, 1fr); }
-  .play-head, .play > .synergies { grid-column: 1 / -1; }
+  .play-head { grid-column: 1 / -1; }
+  /* The traits stop where the board ends, and the lists start beside them instead of below. */
+  .play > .synergies { grid-column: 1; grid-row: 2; }
+  .play-main { grid-column: 1; grid-row: 3; }
+  .play-side { grid-column: 2; grid-row: 2 / span 2; }
   /* The board is never taller than what's left under the header, so nothing scrolls. */
   .play .board { max-width: max(360px, calc((100vh - 290px) * 2)); }
 }
@@ -670,9 +674,14 @@ svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
 
 /* Versions of a comp */
 .versions { padding: 12px 16px; margin: 12px 0; }
-.versions summary { cursor: pointer; font-weight: 600; }
-.version-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0 0; }
-.version-line .muted { margin-left: auto; }
+.versions h3 { margin: 0 0 6px; }
+.versions-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 8px; }
+.versions-table th { font-weight: 400; font-size: 12px; color: var(--muted); text-align: right; padding: 4px 8px; }
+.versions-table td { padding: 8px; text-align: right; border-top: 1px solid var(--line, rgba(255,255,255,.08)); font-variant-numeric: tabular-nums; }
+.versions-table th:first-child, .versions-table td:first-child { text-align: left; }
+.versions-table td small { display: block; }
+.versions-table td.better { color: var(--good, #6fcf97); }
+.versions-table td.worse { color: var(--bad, #eb7c7c); }
 
 .share-toggle { display: inline-flex; gap: 8px; align-items: center; margin: 0 0 12px; color: var(--muted, #aab); font-size: .9rem; cursor: pointer; }
 
