@@ -10,6 +10,7 @@ import {
   builtUnits, byCost, championLink, chip, compTitle, difficultyMark, el, itemLink, note, statBlock,
   synergyBadge, tile, trend, unitFigure,
 } from "./views.js";
+import { LEARNED } from "./learned.js";
 
 const COLUMNS = 7;
 const ROWS = 4;  // row 0 is the front line
@@ -30,8 +31,24 @@ function toughness(unit, game) {
   return score;
 }
 
-// Unit ID to cell. Saved positions win; everyone else is placed by what they usually build.
-export function layout(comp, game, saved = {}) {
+// Where published boards usually put a champion: its most common row, then the most common
+// column in that row (ties go to the lower number). Null for a champion they don't cover.
+export function usualCell(id, learned = LEARNED) {
+  const seen = learned[id];
+  if (!seen?.length) return null;
+  const most = (values) => {
+    const counts = new Map();
+    for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+  };
+  const row = most(seen.map((cell) => Math.floor(cell / COLUMNS)));
+  const column = most(seen.filter((cell) => Math.floor(cell / COLUMNS) === row).map((cell) => cell % COLUMNS));
+  return row * COLUMNS + column;
+}
+
+// Unit ID to cell. Saved positions win; then the usual place from published boards, moved to the
+// nearest free hex in its row; everyone else is placed by what they usually build.
+export function layout(comp, game, saved = {}, learned = LEARNED) {
   const cells = new Map();
   const taken = new Set();
   const put = (id, cell) => { cells.set(id, cell); taken.add(cell); };
@@ -43,6 +60,15 @@ export function layout(comp, game, saved = {}) {
   }
   // The carry first, so it gets the corner.
   const order = [...comp.units].sort((a, b) => (b.id === comp.carry) - (a.id === comp.carry));
+  for (const unit of order) {
+    const usual = cells.has(unit.id) ? null : usualCell(unit.id, learned);
+    if (usual === null) continue;
+    const row = Math.floor(usual / COLUMNS);
+    const free = Array.from({ length: COLUMNS }, (_, c) => row * COLUMNS + c)
+      .filter((cell) => !taken.has(cell))
+      .sort((a, b) => Math.abs(a - usual) - Math.abs(b - usual) || a - b)[0];
+    if (free !== undefined) put(unit.id, free);
+  }
   for (const unit of order) {
     if (cells.has(unit.id)) continue;
     const back = toughness(unit, game) < 0;
@@ -356,7 +382,7 @@ function guideArea({ comp, stats, game, belowMain = null }) {
         ? "Drag a champion, or tap it and then tap a hex."
         : guide?.board && Object.keys(guide.board).length
           ? "Positions from your guide. The top row is the front line."
-          : "Suggested positions, based on usual items. The top row is the front line." }),
+          : "Suggested positions, from where strong players place each champion and what they usually build. The top row is the front line." }),
       el("div", { className: "units roster" }, ...byCost(game, comp.units).map((u) =>
         rosterUnit(u, stats, game, comp))),
       el("p", { className: "muted small", textContent: "The percentage is how often each unit is on the final board." }));
