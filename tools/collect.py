@@ -313,7 +313,9 @@ def crawl_regions(clients, records, minutes, rejected, players=None):
 
 def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build,
         players_cache=None):
-    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    def stamp_now():
+        return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
     records = store.load(cache)
     players = store.load_players(players_cache) if players_cache else None
     error_text = None
@@ -342,7 +344,7 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
         if rejected and not any(r.get("boards") for r in records.values()):
             raise RiotError(f"no ranked matches; not counted: {rejection_report(rejected)}")
         set_number, slices = build_slices(records, home)
-        publish(output, set_number, slices, now, home)
+        publish(output, set_number, slices, stamp_now(), home)
         log(f"Published {len(slices)} stat slices for set {set_number}.")
         try:
             write_json(output / "gamedata.json", build_gamedata(set_number))
@@ -353,7 +355,7 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
         error_text = str(error)
         log(f"Collection failed: {error_text}")
     # Stats files are untouched on failure, so the site keeps the last good data.
-    write_json(output / "status.json", {"ok": error_text is None, "attempted": now, "error": error_text})
+    write_json(output / "status.json", {"ok": error_text is None, "attempted": stamp_now(), "error": error_text})
     return 0 if error_text is None else 1
 
 
