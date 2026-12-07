@@ -115,7 +115,7 @@ def assign(boards, cores):
     return groups
 
 
-def merge_versions(cores, groups):
+def merge_versions(cores, groups, spare=VERSION_SPARE):
     """Join the groups that are the same comp with a champion more or less.
 
     Listed apart, the version with the extra champion looks far stronger only because reaching
@@ -128,7 +128,7 @@ def merge_versions(cores, groups):
         if len(group) < MIN_COMP_BOARDS:
             continue
         home = next((merged for other, merged in kept
-                     if len(core & other) >= min(len(core), len(other)) - VERSION_SPARE), None)
+                     if len(core & other) >= min(len(core), len(other)) - spare), None)
         if home is None:
             kept.append((core, list(group)))
         else:
@@ -143,7 +143,10 @@ def cluster(boards):
     for _ in range(REFINE_ROUNDS + 1):
         cores = list(dict.fromkeys(core_units(g) for g in groups))
         groups = merge_versions(cores, assign(boards, cores))
-    return [part for g in groups for part in split_by_trait(g)]
+    parts = [part for g in groups for part in split_by_trait(g)]
+    # Splitting by trait can leave two parts running the very same champions (an emblem or a
+    # star more or less made the difference). Listed twice, one looks strong and one weak.
+    return merge_versions([core_units(p) for p in parts], parts, spare=0)
 
 
 def headline_trait(boards):
@@ -382,21 +385,52 @@ def unit_builds(boards):
     return builds
 
 
+# Items bought to survive. A champion built mostly with these is holding the front line, not
+# carrying the damage. Radiant versions count the same.
+DEFENSIVE_ITEMS = (
+    "GargoyleStoneplate", "WarmogsArmor", "SpiritVisage", "BrambleVest", "DragonsClaw",
+    "SunfireCape", "ProtectorsVow", "Evenshroud", "SteadfastHeart", "Crownguard",
+    "AdaptiveHelm", "IonicSpark",
+)
+CARRY_SHARE = 0.25  # a damage dealer built up on fewer of a comp's boards than this isn't its carry
+
+
+def is_defensive(item):
+    return item.removeprefix("DA_").removesuffix("Radiant").removesuffix("_") in DEFENSIVE_ITEMS
+
+
+def pick_carry(core, boards):
+    """The core champion most often holding two or more damage items. Only if nobody does that
+    often (a comp of tanks and support) is it whoever most often holds two items at all."""
+    damage, any_items = collections.Counter(), collections.Counter()
+    for board in boards:
+        dealers, holders = set(), set()
+        for unit in board["units"]:
+            items = [i for i in held_items(unit) if is_finished(i)]
+            if len(items) >= 2:
+                holders.add(unit["id"])
+            if sum(not is_defensive(i) for i in items) >= 2:
+                dealers.add(unit["id"])
+        damage.update(dealers)
+        any_items.update(holders)
+    best = max(sorted(core), key=lambda u: damage[u], default=None)
+    if best is not None and damage[best] >= CARRY_SHARE * len(boards):
+        return best
+    return max(sorted(core), key=lambda u: any_items[u], default=None)
+
+
 def describe_comp(boards, colors=None):
     core = core_units(boards)
     item_counts = collections.defaultdict(collections.Counter)
-    holders = collections.Counter()  # boards on which the unit holds two or more items
     traits = collections.Counter()
     unit_counts = collections.Counter()
     for board in boards:
         unit_counts.update(units_of(board))
         for unit in board["units"]:
             item_counts[unit["id"]].update(filter(is_finished, held_items(unit)))
-            if len(held_items(unit)) >= 2:
-                holders[unit["id"]] += 1
         for trait in board["traits"]:
             traits[trait["id"]] += trait["tier"]
-    carry = max(sorted(core), key=lambda u: holders[u], default=None)
+    carry = pick_carry(core, boards)
     # Item suggestions come from high-placing (top 4) boards only, with sample sizes.
     high_items = collections.defaultdict(collections.Counter)
     high_boards = collections.Counter()

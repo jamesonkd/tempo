@@ -61,6 +61,23 @@ class VersionTests(unittest.TestCase):
             self.assertEqual(self.sizes(boards), expected)
 
 
+class CarryTests(unittest.TestCase):
+    def boards(self, count, **items):
+        units = [{"id": u, "items": items.get(u, []), "stars": 2} for u in "ABC"]
+        return [{"placement": 3, "level": 8, "traits": [], "units": units}] * count
+
+    def test_the_damage_dealer_is_the_carry_even_if_the_tank_is_built_more_often(self):
+        boards = (self.boards(60, A=["DA_WarmogsArmor", "DA_SpiritVisage"])
+                  + self.boards(40, A=["DA_WarmogsArmor", "DA_GargoyleStoneplate_Radiant"],
+                                B=["DA_InfinityEdge", "DA_LastWhisper"]))
+        self.assertEqual(aggregate.pick_carry(frozenset("ABC"), boards), "B")
+
+    def test_a_comp_with_no_regular_damage_dealer_keeps_its_most_built_champion(self):
+        boards = (self.boards(90, A=["DA_WarmogsArmor", "DA_SpiritVisage"])
+                  + self.boards(10, B=["DA_InfinityEdge", "DA_LastWhisper"]))
+        self.assertEqual(aggregate.pick_carry(frozenset("ABC"), boards), "A")
+
+
 class TraitSplitTests(unittest.TestCase):
     def board(self, placement, traits):
         return {"placement": placement, "level": 9, "units": [{"id": "A", "items": [], "stars": 1}],

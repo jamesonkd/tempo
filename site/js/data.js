@@ -232,7 +232,10 @@ export function playstyle(comp, game) {
     .sort((a, b) => a - b);
   if (!levels.length) return null;
   const median = levels[Math.floor(levels.length / 2)];
-  return median >= 9 ? "Fast 9" : median >= 8 ? "Fast 8" : "Standard (level 8)";
+  // Most long games end at level 9, so the final level alone would call nearly everything Fast 9.
+  // A comp has to be pushed to 9 only when several of its champions are the expensive ones.
+  const expensive = comp.units.filter((u) => costOf(game, u.id) >= 5).length;
+  return median >= 9 && expensive >= 3 ? "Fast 9" : median >= 8 ? "Fast 8" : "Standard (level 8)";
 }
 
 // A rough guide to how hard a comp is to put together, from what it needs. Not from results.
