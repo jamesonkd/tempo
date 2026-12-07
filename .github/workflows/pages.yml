@@ -35,7 +35,7 @@ jobs:
         with:
           path: site
       # Deploying at once sometimes reports no files: GitHub has not listed the upload yet.
-      - run: sleep 30
+      - run: sleep 5
       - id: deploy
         uses: actions/deploy-pages@v4
       # GitHub sometimes can't find the files it was just given. Re-running the same run did not
