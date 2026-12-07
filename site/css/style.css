@@ -153,7 +153,7 @@ input[type="search"] { min-height: 36px; width: 240px; max-width: 100%; padding:
 .brand img { flex: none; }
 
 /* Wide sidebar: the name and labelled links down the left. */
-#nav .brand { margin: 0; padding: 6px 8px 18px; font-weight: 600; font-size: 20px; letter-spacing: .28em; }
+#nav .brand { gap: 10px; color: var(--text); margin: 0; padding: 6px 8px 18px; font-weight: 600; font-size: 20px; letter-spacing: .28em; }
 @media (min-width: 701px) {
   #nav { justify-content: flex-start; gap: 6px; width: 200px; padding: 14px 10px; }
   #nav a { flex-direction: row; gap: 12px; padding: 11px 12px; font-size: 15px; font-weight: 500; text-align: left; }

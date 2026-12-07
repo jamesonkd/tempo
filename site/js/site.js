@@ -77,7 +77,7 @@ async function render() {
       warning.textContent = `The refresh on ${when(status.attempted)} failed. ` +
         (index ? "Showing the last good data." : "No stats have been published yet.");
     }
-    for (const link of document.querySelectorAll("#nav a")) {
+    for (const link of document.querySelectorAll("#nav a:not(.brand)")) {
       const target = link.getAttribute("href").slice(2);
       link.classList.toggle("active", target === (page === "comp" || page === "play" ? "" : page));
     }
