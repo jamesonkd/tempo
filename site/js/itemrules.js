@@ -17,11 +17,12 @@ const OVERLAP = [
 
 const alone = (id) => ALONE.includes(id);
 
-// Can this item be suggested next to the ones already chosen?
+// Can this item be suggested next to the ones already chosen? (The same item twice is fine: a
+// champion can hold two Gargoyle Stoneplates.)
 export function fits(chosen, id) {
   if (alone(id)) return chosen.length === 0;
-  if (chosen.some(alone) || chosen.includes(id)) return false;
-  return !OVERLAP.some((pair) => pair.includes(id) && chosen.some((c) => pair.includes(c)));
+  if (chosen.some(alone)) return false;
+  return !OVERLAP.some((pair) => pair.includes(id) && chosen.some((c) => c !== id && pair.includes(c)));
 }
 
 // Up to `max` items from a best-first list, skipping any that don't fit the ones before them.
