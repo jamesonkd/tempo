@@ -519,6 +519,17 @@ class OurRiotIdsTests(unittest.TestCase):
         self.assertEqual(ids, ["Me#1", "Pal#2", "Third#3"])
 
 
+class FillTraitTests(unittest.TestCase):
+    def test_traits_missing_from_the_game_data_come_from_the_games(self):
+        game = {"champions": {"A": {"traits": []}, "B": {"traits": ["Listed"]}},
+                "traits": {"T": {"name": "Jazz", "breakpoints": []}}}
+        stats = {"championTraits": {"A": ["T"], "B": ["T"]}, "traitLevels": {"T": [2, 3]}}
+        filled = collect.fill_traits(game, stats)
+        self.assertEqual(filled["champions"]["A"]["traits"], ["Jazz"])
+        self.assertEqual(filled["champions"]["B"]["traits"], ["Listed"])
+        self.assertEqual(filled["traits"]["T"]["breakpoints"], [2, 3])
+
+
 if __name__ == "__main__":
     unittest.main()
 

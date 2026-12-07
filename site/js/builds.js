@@ -6,6 +6,9 @@ import { compatible, possible } from "./itemrules.js";
 import { compTitle, el, note, tile, unitFigure } from "./views.js";
 
 const FEW = 20;  // below this many games an average swings a lot, so it is marked
+// "Best build" picks the top result out of many sets, so a lucky small one wins easily. It
+// takes more games to be called best than just to be ranked.
+const BEST_NEEDS = 50;
 const SORTS = {
   average: ["Best placement", (a, b) => (a.boards < FEW) - (b.boards < FEW) || a.average - b.average],
   boards: ["Most used", (a, b) => b.boards - a.boards || a.average - b.average],
@@ -289,11 +292,12 @@ function suggestedItems(game, rows) {
 // The champion's best set and most played set, side by side.
 function highlights(game, build, usual, fallbackRows) {
   if (!build.sets.length) return fallbackRows ? suggestedItems(game, fallbackRows) : null;
-  const solid = build.sets.filter((r) => r.boards >= FEW);
-  const best = [...(solid.length ? solid : build.sets)].sort((a, b) => a.average - b.average)[0];
+  // With no set played that much yet, only the most played one is shown.
+  const best = build.sets.filter((r) => r.boards >= BEST_NEEDS)
+    .sort((a, b) => a.average - b.average)[0];
   const popular = [...build.sets].sort((a, b) => b.boards - a.boards)[0];
   return el("div", { className: "grid highlights" },
-    ...[["Best build", best], ["Most played build", popular]].map(([title, row]) =>
+    ...[["Best build", best], ["Most played build", popular]].filter(([, row]) => row).map(([title, row]) =>
       el("div", { className: "card" },
         el("h3", { textContent: title }),
         el("div", { className: "build-items" }, ...row.items.map((i) => itemPicture(game, i, "medium"))),

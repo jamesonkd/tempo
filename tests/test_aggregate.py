@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import aggregate  # noqa: E402
+import aggregate
+import traits  # noqa: E402
 
 
 class CenterSearchTests(unittest.TestCase):
@@ -59,6 +60,19 @@ class VersionTests(unittest.TestCase):
         for _ in range(3):
             rng.shuffle(boards)
             self.assertEqual(self.sizes(boards), expected)
+
+
+class TraitLevelTests(unittest.TestCase):
+    def boards(self, tier, count, boards):
+        return [{"traits": [{"id": "T", "tier": tier, "count": count}]}] * boards
+
+    def test_each_level_asks_for_the_fewest_champions_seen_at_it(self):
+        found = traits.levels(self.boards(1, 2, 80) + self.boards(1, 3, 60) + self.boards(2, 4, 30))
+        self.assertEqual(found, {"T": [2, 4]})
+
+    def test_a_one_off_does_not_lower_a_level(self):
+        found = traits.levels(self.boards(1, 3, 200) + self.boards(1, 1, 1))
+        self.assertEqual(found, {"T": [3]})
 
 
 class RepeatTests(unittest.TestCase):

@@ -219,6 +219,7 @@ def build_slices(records, home=None):
     for patch in sorted({r["patch"] for r in ranked}, key=store.patch_key, reverse=True):
         in_patch = [r for r in ranked if r["patch"] == patch]
         # Worked out once from every rank and region: more boards give a surer answer.
+        trait_levels = traits.levels([b for r in in_patch for b in r["boards"]])
         written = traits.known_traits(set_number)
         champion_traits = traits.champion_traits([b for r in in_patch for b in r["boards"]], written)
         changed = sorted(c for c, listed in written.items()
@@ -235,7 +236,8 @@ def build_slices(records, home=None):
                 chosen = [r for r in members if rank in ("all", r["rank"])]
                 if chosen:
                     slices[patch, region, rank] = {**aggregate.summarize(chosen),
-                                                   "championTraits": champion_traits}
+                                                   "championTraits": champion_traits,
+                                                   "traitLevels": trait_levels}
     return set_number, slices
 
 
@@ -397,10 +399,24 @@ def build(home, cache, output, build_gamedata):
     publish(output, set_number, slices, stamp_now(), home)
     log(f"Published {len(slices)} stat slices for set {set_number}.")
     try:
-        write_json(output / "gamedata.json", build_gamedata(set_number))
+        newest = next(iter(slices.values()))  # slices start with the newest patch
+        write_json(output / "gamedata.json", fill_traits(build_gamedata(set_number), newest))
     except (OSError, ValueError, KeyError) as error:
         # Game data files can lag a new set; stats are still good without them.
         log(f"::warning::Game data not updated: {error}")
+
+
+def fill_traits(game, stats):
+    """Early in a set the game data lists no champion traits or trait levels. Take them from the
+    games until it does."""
+    names = {key: t.get("name") for key, t in game.get("traits", {}).items()}
+    for key, champion in game.get("champions", {}).items():
+        if not champion.get("traits"):
+            champion["traits"] = [names[t] for t in stats["championTraits"].get(key, []) if names.get(t)]
+    for key, trait in game.get("traits", {}).items():
+        if not trait.get("breakpoints"):
+            trait["breakpoints"] = stats["traitLevels"].get(key, [])
+    return game
 
 
 def stamp_now():

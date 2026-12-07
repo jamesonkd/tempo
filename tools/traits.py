@@ -115,6 +115,25 @@ def champion_traits(boards, known=None):
     return {c: sorted(listed) for c, listed in sorted(found.items()) if listed}
 
 
+# A count seen on fewer of a level's boards than this is a one-off (an augment that bends the
+# rules, say), not the number of champions the level really asks for.
+LEVEL_SHARE = 0.02
+
+
+def levels(boards):
+    """{trait: champions needed for each of its levels}, read from the traits games reported."""
+    seen = collections.defaultdict(collections.Counter)  # (trait, level): units: boards
+    for board in boards:
+        for t in board["traits"]:
+            if t.get("count"):
+                seen[t["id"], t["tier"]][t["count"]] += 1
+    found = collections.defaultdict(list)
+    for (trait, _), counts in sorted(seen.items()):
+        needed = LEVEL_SHARE * sum(counts.values())
+        found[trait].append(min((n for n, c in counts.items() if c >= needed), default=min(counts)))
+    return dict(found)
+
+
 def prepare(lineups, judged):
     lineups = [[i for i in lineup if i < judged] for lineup in lineups]
     on = [set() for _ in range(judged)]

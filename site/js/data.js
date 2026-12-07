@@ -33,9 +33,8 @@ export function itemKind(id) {
 }
 
 // What each craftable emblem is made from. Riot's data leaves these empty, so until it lists them
-// they are kept here. Class emblems take a Frying Pan, origin emblems a Spatula. Arcanist and
-// Classical are confirmed on SeeMeta; the rest come from a guide and should be checked in game.
-// Emblems missing here (the ones that can't be crafted, and a few not yet confirmed) show nothing.
+// they are kept here (checked against MetaTFT's item data). Class emblems take a Frying Pan,
+// origin emblems a Spatula. Emblems missing here can't be crafted.
 const C = (name) => `DA_Component_${name}`;
 export const EMBLEM_RECIPES = {
   DA_Arcanist19_Emblem: [C("FryingPan"), C("NeedlesslyLargeRod")],
@@ -47,6 +46,13 @@ export const EMBLEM_RECIPES = {
   DA_Virtuosos19_Emblem: [C("Spatula"), C("RecurveBow")],  // Classical
   DA_Heartsteel19_Emblem: [C("Spatula"), C("ChainVest")],
   DA_IonicSpark19_Emblem: [C("Spatula"), C("NegatronCloak")],
+  DA_Bodyguard19_Emblem: [C("FryingPan"), C("ChainVest")],
+  DA_Frontman19_Emblem: [C("FryingPan"), C("GiantsBelt")],
+  DA_Mosher19_Emblem: [C("FryingPan"), C("NegatronCloak")],  // Slayer
+  DA_DemonVision19_Emblem: [C("Spatula"), C("SparringGloves")],  // Rock
+  DA_IllBeats19_Emblem: [C("Spatula"), C("GiantsBelt")],
+  DA_KDA19_Emblem: [C("Spatula"), C("NeedlesslyLargeRod")],
+  DA_Pentakill19_Emblem: [C("Spatula"), C("BFSword")],
 };
 
 // The parts an item is made from: the game data's own when it has them.

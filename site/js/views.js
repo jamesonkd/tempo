@@ -2,7 +2,7 @@
 import { wantedEmblem } from "./augments.js";
 import {
   fewBoards, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
-  playstyle, plainText, sevenCosts, tierLetter,
+  playstyle, isFinished, recipeOf, plainText, sevenCosts, tierLetter,
 } from "./data.js";
 import { UNLOCK_PATCH, unlockOf } from "./unlocks.js";
 
@@ -402,7 +402,9 @@ const TIER_TABS = [["units", "Units", "champions"], ["items", "Items", "items"],
 export function tierPage({ stats, game, tab }) {
   const [key, , table] = TIER_TABS.find(([k]) => k === tab) ?? TIER_TABS[0];
   // Once game data is loaded, leave out rows it doesn't know (summons and the like).
-  const rows = stats[key].filter((r) => !game?.[table] || game[table][r.id]);
+  // Item parts are left out too: they aren't something to aim for.
+  const rows = stats[key].filter((r) => (!game?.[table] || game[table][r.id]) &&
+    (key !== "items" || isFinished(r.id)));
   const graded = rows.map((row, index) => ({ ...row, letter: tierLetter(index, rows.length) }));
   return [
     el("h1", { textContent: "Tier lists" }),
@@ -437,11 +439,15 @@ export function guidePage({ game }) {
   const champions = Object.entries(game.champions)
     .filter(([, c]) => !hasTraits || c.traits.length)
     .sort(([, a], [, b]) => a.cost - b.cost || a.name.localeCompare(b.name));
+  const members = (trait) => champions.filter(([, c]) => c.traits.includes(trait.name));
+  // Traits shared by several champions first; one champion's own trait is a footnote.
   const traits = Object.entries(game.traits)
-    .filter(([, t]) => champions.some(([, c]) => c.traits.includes(t.name)))
-    .sort(([, a], [, b]) => a.name.localeCompare(b.name));
+    .filter(([, t]) => members(t).length)
+    .sort(([, a], [, b]) => (members(a).length < 2) - (members(b).length < 2)
+      || a.name.localeCompare(b.name));
   const standard = (id) => ["TFT_Item_", `TFT${game.set}_`, "DA_"].some((p) => id.startsWith(p));
   const items = Object.entries(game.items)
+    .map(([id, i]) => [id, { ...i, recipe: recipeOf(game, id) }])
     .filter(([id, i]) => standard(id) && i.recipe.length === 2)
     .sort(([, a], [, b]) => a.name.localeCompare(b.name));
   const costs = [...new Set(champions.map(([, c]) => c.cost))];
@@ -462,7 +468,7 @@ export function guidePage({ game }) {
       el("div", { className: "card" },
         chip(game.traits, id),
         el("p", { className: "score", textContent: trait.breakpoints.filter(Boolean).join(" / ") }),
-        el("div", { className: "units" }, ...champions.filter(([, c]) => c.traits.includes(trait.name))
+        el("div", { className: "units" }, ...members(trait)
           .map(([champion]) => championLink(champion, unitFigure(game, champion)))),
         el("p", { className: "muted", textContent: plainText(trait.desc) })))),
     items.length ? el("h2", { textContent: "Item recipes" }) : "",
