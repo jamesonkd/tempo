@@ -9,7 +9,8 @@ on:
         description: "Regions to sample, such as americas,europe,asia (empty: the RIOT_REGIONS variable, or just your own)"
         default: ""
   schedule:
-    - cron: "17 */6 * * *"
+    # GitHub drops many scheduled runs when busy, so ask often, away from the hour.
+    - cron: "43 */2 * * *"
 permissions:
   contents: write
   actions: write
