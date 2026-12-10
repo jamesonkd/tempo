@@ -8,8 +8,12 @@ on:
       regions:
         description: "Regions to sample, such as americas,europe,asia (empty: the RIOT_REGIONS variable, or just your own)"
         default: ""
+      wait:
+        description: Minutes to wait before starting (each collect starts the next one with a wait)
+        default: "0"
   schedule:
-    # GitHub drops many scheduled runs when busy, so ask often, away from the hour.
+    # GitHub drops many scheduled runs when busy, so each collect also starts the next one (last
+    # step). The schedule is a backup in case that chain breaks.
     - cron: "43 */2 * * *"
 permissions:
   contents: write
@@ -23,6 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
+      - name: Wait before collecting
+        if: ${{ inputs.wait && inputs.wait != '0' }}
+        run: sleep $(( WAIT * 60 ))
+        env:
+          WAIT: ${{ inputs.wait }}
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
@@ -90,3 +99,10 @@ jobs:
               commit -qm "Update stats"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" data
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+      # Even after a failure, so a passing Riot outage doesn't stop collecting. Cancelling a run,
+      # or setting COLLECT_ENABLED to anything but true, stops the chain.
+      - name: Start the next collect
+        if: ${{ !cancelled() && vars.COLLECT_ENABLED == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref main -f minutes=40 -f wait=60
