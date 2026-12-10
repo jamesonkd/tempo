@@ -62,7 +62,7 @@ stats and the site shows a warning.
    **Generate new private key**. Paste the whole file into the secret
    `FIREBASE_SERVICE_ACCOUNT`, then delete the downloaded file. Never commit it.
 3. Optional secret `FRIEND_RIOT_ID` (`Name#TAG`), with your friend's OK.
-4. Scheduled runs (every 6 hours): once the personal key is in `RIOT_API_KEY`, add the repository
+4. Scheduled runs (every 2 hours): once the personal key is in `RIOT_API_KEY`, add the repository
    **variable** `COLLECT_ENABLED` with value `true`. GitHub pauses schedules in public
    repositories after 60 days without activity.
 
