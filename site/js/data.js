@@ -317,3 +317,6 @@ export function compLabels(comps, game) {
 }
 
 export const previousPatch = (patches, patch) => patches[patches.indexOf(patch) + 1] ?? null;
+
+// For searching: capitals, spaces and punctuation don't count, so "kda" finds K/DA.
+export const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");

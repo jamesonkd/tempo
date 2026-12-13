@@ -1,7 +1,7 @@
 // Item builds from our own matches: by champion (best items) and by item (best champions).
 // "#/builds" lists champions, "#/builds/<champion>" is one champion, "#/builds/items" lists
 // items and "#/builds/item/<item>" is one item.
-import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf } from "./data.js";
+import { ITEM_KINDS, costOf, itemKind, nameIn, percent, recipeOf, plain } from "./data.js";
 import { compatible, possible } from "./itemrules.js";
 import { compTitle, el, note, tile, unitFigure } from "./views.js";
 
@@ -136,7 +136,7 @@ const searchBox = (label, draw) => {
   return input;
 };
 
-const matches = (name) => name.toLowerCase().includes(state.search.trim().toLowerCase());
+const matches = (name) => plain(name).includes(plain(state.search));
 
 const sortPicker = (draw, best = SORTS.average[0]) => {
   const sort = el("select", { ariaLabel: "Sort" },
@@ -227,7 +227,7 @@ function itemList({ stats, game }) {
 }
 
 function itemPage({ stats, game, item: id }) {
-  const back = el("a", { href: "#/builds/items", textContent: "← All items" });
+  const back = el("a", { href: "#/builds/items", className: "back", textContent: "← All items" });
   const item = byItem(stats).get(id);
   if (!item) return [back, note("Not enough games with this item in the selected patch and rank.")];
   const body = el("div", {});
@@ -308,7 +308,7 @@ function highlights(game, build, usual, fallbackRows) {
 }
 
 function championPage({ stats, game, id }) {
-  const back = el("a", { href: "#/builds", textContent: "← All champions" });
+  const back = el("a", { href: "#/builds", className: "back", textContent: "← All champions" });
   const build = stats.builds[id];
   if (!build) return [back, note("Not enough games with this champion in the selected patch and rank.")];
   const usual = baseline(stats, id);

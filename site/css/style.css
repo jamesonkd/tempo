@@ -63,9 +63,10 @@ header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify
 .brand { color: var(--text); font-weight: 600; font-size: 20px; letter-spacing: .28em; text-decoration: none; }
 .account { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; }
 #nav { position: fixed; top: 14px; bottom: 14px; left: 14px; z-index: 10; display: flex; flex-direction: column; justify-content: center; gap: 8px; width: 76px; padding: 8px; border-radius: 20px; }
-#nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border: 1px solid transparent; border-radius: 14px; color: var(--muted); font-size: 11px; text-align: center; text-decoration: none; }
+#nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border: 1px solid transparent; border-radius: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); font-size: 11px; text-align: center; text-decoration: none; }
 #nav svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#nav a.active { border-color: var(--accent); color: var(--accent); }
+#nav a.active { border-color: var(--accent); }
+#nav a.active svg { color: var(--accent); }
 #nav svg .f { fill: currentColor; fill-opacity: .2; stroke: none; }
 #nav a.active svg .f { fill-opacity: .5; }
 body:has(#nav:not([hidden])) { padding-left: var(--rail); }
@@ -169,7 +170,7 @@ input[type="search"] { min-height: 36px; width: 240px; max-width: 100%; padding:
 @media (min-width: 701px) {
   #nav { justify-content: flex-start; gap: 6px; width: 200px; padding: 14px 10px; }
   #nav a { flex-direction: row; gap: 12px; padding: 11px 12px; font-size: 15px; font-weight: 500; text-align: left; }
-  #nav a.active { background: rgba(220, 188, 122, .16); border-color: rgba(220, 188, 122, .45); }
+  #nav a.active { background: rgba(70, 56, 26, .85); border-color: rgba(220, 188, 122, .7); }
   /* The sidebar carries the name, so the top bar keeps only the account. */
   body:has(#nav:not([hidden])) header { justify-content: flex-end; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   body:has(#nav:not([hidden])) header .brand { display: none; }
@@ -604,6 +605,9 @@ svg.chart .value { font-family: var(--display, inherit); font-size: 13px; }
 .board-tile .lock { top: 18%; right: 14%; bottom: auto; left: auto; margin: 0; }
 .back-comp { align-self: flex-start; padding: 7px 16px; background: var(--accent-gradient); border-radius: 999px; color: var(--on-accent); font-size: 14px; font-weight: 700; text-decoration: none; }
 .back-comp:hover { filter: brightness(1.1); }
+/* The way back to a list: on its own dark backing, so the moving dots can't swallow it. */
+.back { align-self: flex-start; display: inline-flex; align-items: center; width: fit-content; min-height: 36px; padding: 0 16px; background: rgba(16, 17, 20, .9); border: 1px solid var(--accent); border-radius: 999px; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+.back:hover { background: rgba(70, 56, 26, .95); }
 
 /* Movement: pages and cards easing in, a lift on hover, bars that grow.
    Everything here is skipped when the device asks for less motion. */

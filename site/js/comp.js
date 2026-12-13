@@ -527,7 +527,7 @@ function versions(comp, game) {
 }
 
 export function compPage({ stats, before, game, id }) {
-  const back = el("a", { href: "#/", textContent: "← All comps" });
+  const back = el("a", { href: "#/", className: "back", textContent: "← All comps" });
   const comp = stats.comps.find((c) => c.id === id);
   if (!comp) return [back, note("This comp isn't in the selected patch and rank.")];
   const built = builtUnits(comp);

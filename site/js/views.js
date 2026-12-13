@@ -2,7 +2,7 @@
 import { wantedEmblem } from "./augments.js";
 import {
   fewBoards, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
-  playstyle, isFinished, recipeOf, plainText, sevenCosts, tierLetter,
+  playstyle, isFinished, recipeOf, plainText, sevenCosts, tierLetter, plain,
 } from "./data.js";
 import { UNLOCK_PATCH, unlockOf } from "./unlocks.js";
 
@@ -279,7 +279,7 @@ export function compList({ stats, before, game, base }) {
   const pager = el("nav", { className: "pager", ariaLabel: "Pages of comps" });
   const draw = (keepPage = false) => {
     if (!keepPage) listState.page = 0;
-    const term = listState.search.trim().toLowerCase();
+    const term = plain(listState.search);
     const matches = ({ comp, label, level, style, needs }) =>
       (!listState.difficulty || level === listState.difficulty) &&
       (!listState.style || style === listState.style) &&
@@ -289,7 +289,7 @@ export function compList({ stats, before, game, base }) {
         compTitle(comp, game), label ?? "",
         ...comp.units.flatMap((u) => [nameIn(game?.champions, u.id),
           ...(game?.champions?.[u.id]?.traits ?? [])]),
-      ].some((text) => text.toLowerCase().includes(term)));
+      ].some((text) => plain(text).includes(term)));
     const rows = graded.filter(matches)
       .sort((a, b) => a.few - b.few || carried(b.comp) - carried(a.comp) ||
         (listState.sort === "pick" ? 0 : Boolean(a.needs.length) - Boolean(b.needs.length)) ||
@@ -345,11 +345,11 @@ export function compList({ stats, before, game, base }) {
     draw();
   };
   const suggestions = () => {
-    const term = search.value.trim().toLowerCase();
+    const term = plain(search.value);
     if (!term || !game?.champions) return [];
     const seen = new Set(listState.champs.map((id) => nameIn(game.champions, id)));
     return [...inComps]
-      .map((id) => [id, nameIn(game.champions, id).toLowerCase()])
+      .map((id) => [id, plain(nameIn(game.champions, id))])
       .filter(([id, name]) => name.includes(term) && !seen.has(nameIn(game.champions, id)) &&
         (seen.add(nameIn(game.champions, id)), true))
       .sort((a, b) => b[1].startsWith(term) - a[1].startsWith(term) || a[1].localeCompare(b[1]))
