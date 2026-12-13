@@ -199,9 +199,12 @@ const SORTS = {
   pick: ["Pick rate", (a, b) => b.boards - a.boards],
 };
 // Remembered while moving between pages.
-const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "", unlock: "", page: 0 };
+const listState = { search: "", champs: [], sort: "average", difficulty: "", style: "", unlock: "",
+  emblems: [], solidOnly: false, open: false, page: 0 };
+// A comp counts as using an emblem you hold when at least this share of its boards ran it.
+const USES_EMBLEM = 0.15;
 
-function compRow({ comp, letter, label, needs = [], stats, before, game, base }) {
+function compRow({ comp, letter, label, needs = [], uses = [], stats, before, game, base }) {
   const built = new Set(builtUnits(comp).map((u) => u.id));
   const numbers = [
     ["Avg", comp.average.toFixed(2), comp.average < 4.5 ? "better" : "worse"],
@@ -228,7 +231,9 @@ function compRow({ comp, letter, label, needs = [], stats, before, game, base })
         needs.length ? el("span", { className: "style-tag unlock-tag",
           title: needs.map((id) => `${nameIn(game?.champions, id)}: ${unlockOf(id, nameIn(game?.champions, id)) ?? "needs a quest"}`).join(String.fromCharCode(10)),
           textContent: "Needs 7-cost" }) : null,
-        wantedEmblem(comp) ? el("span", { className: "style-tag",
+        ...uses.map((e) => el("span", { className: "style-tag uses-tag",
+          textContent: `${nameIn(game?.items, e.id)} in ${percent(e.share)} of games` })),
+        wantedEmblem(comp) && !uses.some((e) => e.id === wantedEmblem(comp).id) ? el("span", { className: "style-tag",
           textContent: `Wants ${nameIn(game?.items, wantedEmblem(comp).id)}` }) : null,
         trend(comp, before)),
       comp.traits?.length
@@ -274,6 +279,9 @@ export function compList({ stats, before, game, base }) {
   const sameChamp = (a, b) => a === b || nameIn(game?.champions, a) === nameIn(game?.champions, b);
   // Comps that are built around a chosen champion come first.
   const carried = (comp) => listState.champs.filter((id) => sameChamp(comp.carry, id)).length;
+  const usedBy = (comp) => (comp.emblems ?? []).filter((e) => e.share >= USES_EMBLEM);
+  const emblems = [...new Set(stats.comps.flatMap((c) => usedBy(c).map((e) => e.id)))]
+    .sort((a, b) => nameIn(game?.items, a).localeCompare(nameIn(game?.items, b)));
   const list = el("ol", { className: "comps" });
   const count = el("p", { className: "muted small" });
   const pager = el("nav", { className: "pager", ariaLabel: "Pages of comps" });
@@ -284,14 +292,19 @@ export function compList({ stats, before, game, base }) {
       (!listState.difficulty || level === listState.difficulty) &&
       (!listState.style || style === listState.style) &&
       (!listState.unlock || (listState.unlock === "needs") === Boolean(needs.length)) &&
+      (!listState.solidOnly || comp.boards >= fewLimit) &&
       listState.champs.every((id) => comp.units.some((u) => sameChamp(u.id, id))) &&
       (!term || [
         compTitle(comp, game), label ?? "",
         ...comp.units.flatMap((u) => [nameIn(game?.champions, u.id),
           ...(game?.champions?.[u.id]?.traits ?? [])]),
       ].some((text) => plain(text).includes(term)));
+    // Emblems picked for another patch or region may not be offered here; they don't filter.
+    const held = listState.emblems.filter((id) => emblems.includes(id));
     const rows = graded.filter(matches)
-      .sort((a, b) => a.few - b.few || carried(b.comp) - carried(a.comp) ||
+      .map((row) => ({ ...row, uses: usedBy(row.comp).filter((e) => held.includes(e.id)) }))
+      .filter((row) => !held.length || row.uses.length)
+      .sort((a, b) => a.few - b.few || b.uses.length - a.uses.length || carried(b.comp) - carried(a.comp) ||
         (listState.sort === "pick" ? 0 : Boolean(a.needs.length) - Boolean(b.needs.length)) ||
         SORTS[listState.sort][1](a.comp, b.comp));
     count.textContent = `${rows.length} of ${graded.length} comps · tiers allow for comps with few games`;
@@ -302,7 +315,9 @@ export function compList({ stats, before, game, base }) {
     drawPager(pages, rows.length);
     list.replaceChildren(...(rows.length
       ? shown.map((row) => compRow({ ...row, stats, before, game, base }))
-      : [el("li", { className: "card muted", textContent: listState.champs.length > 1
+      : [el("li", { className: "card muted", textContent: held.length
+          ? "No comp here uses those emblems with your other filters. Remove one to see more."
+          : listState.champs.length > 1
           ? "No comp plays all of those champions together. Remove one to see more."
           : "No comps match those filters." })]));
   };
@@ -332,11 +347,37 @@ export function compList({ stats, before, game, base }) {
   };
   // Champions that show up in these comps, to pick from while typing.
   const inComps = new Set(stats.comps.flatMap((c) => c.units.map((u) => u.id)));
+  // Everything that is narrowing the list shows as a tag that takes itself off again.
   const chips = el("div", { className: "chips" });
-  const drawChips = () => chips.replaceChildren(...listState.champs.map((id) =>
-    el("button", { type: "button", className: "champ-chip", ariaLabel: `Remove ${nameIn(game?.champions, id)}`,
-      onclick: () => { listState.champs = listState.champs.filter((c) => c !== id); draw(); } },
-      tile(game?.champions, id, "holder"), nameIn(game?.champions, id), el("b", { textContent: "✕" }))));
+  const toggle = el("button", { type: "button", className: "filter-toggle" });
+  const tag = (text, remove, picture = null) => el("button", { type: "button",
+    className: `champ-chip${picture ? "" : " plain-chip"}`, ariaLabel: `Remove ${text}`,
+    onclick: () => { remove(); sync(); draw(); } }, picture, text, el("b", { textContent: "✕" }));
+  const region = document.getElementById("region");
+  const regions = [...region.options].map((o) => [o.value, o.text]);
+  const setRegion = (value) => {
+    region.value = value;
+    region.onchange();  // loads that region's stats and draws the page again
+  };
+  const drawChips = () => {
+    const picked = [
+      listState.difficulty && tag(listState.difficulty, () => { listState.difficulty = ""; }),
+      listState.unlock && tag(listState.unlock === "needs" ? "Needs 7-cost" : "No 7-cost",
+        () => { listState.unlock = ""; }),
+      listState.style && tag(listState.style, () => { listState.style = ""; }),
+      listState.solidOnly && tag("Hiding few games", () => { listState.solidOnly = false; }),
+      regions.length > 1 && region.value !== regions[0][0] &&
+        tag(region.selectedOptions[0].text, () => setRegion(regions[0][0])),
+      ...listState.emblems.map((id) => tag(nameIn(game?.items, id),
+        () => { listState.emblems = listState.emblems.filter((e) => e !== id); },
+        tile(game?.items, id, "holder"))),
+    ].filter(Boolean);
+    toggle.textContent = picked.length ? `Filters (${picked.length})` : "Filters";
+    const champs = listState.champs.map((id) => tag(nameIn(game?.champions, id),
+      () => { listState.champs = listState.champs.filter((c) => c !== id); },
+      tile(game?.champions, id, "holder")));
+    chips.replaceChildren(...champs, ...picked);
+  };
   const suggest = el("div", { className: "suggest", hidden: true });
   const pick = (id) => {
     listState.champs.push(id);
@@ -371,25 +412,68 @@ export function compList({ stats, before, game, base }) {
     if (event.key === "Enter" && first) pick(first);
   };
   search.onblur = () => { suggest.hidden = true; };
+  const controls = [];  // put the panel's controls back in step after a tag is removed
   const picker = (key, label, options) => {
     const select = el("select", { ariaLabel: label },
       ...options.map(([value, text]) => new Option(text, value)));
     if (!options.some(([value]) => value === listState[key])) listState[key] = options[0][0];
     select.value = listState[key];
     select.onchange = () => { listState[key] = select.value; draw(); };
+    controls.push(() => { select.value = listState[key]; });
     return select;
   };
-  const filters = el("div", { className: "filters" },
+  const field = (name, control) => el("label", { className: "field" }, el("span", { textContent: name }), control);
+  const sync = () => controls.forEach((update) => update());
+  const regionSelect = el("select", { ariaLabel: "Region" },
+    ...regions.map(([value, text]) => new Option(text, value)));
+  regionSelect.value = region.value;
+  regionSelect.onchange = () => setRegion(regionSelect.value);
+  const solidOnly = el("input", { type: "checkbox", checked: listState.solidOnly });
+  solidOnly.onchange = () => { listState.solidOnly = solidOnly.checked; draw(); };
+  controls.push(() => { solidOnly.checked = listState.solidOnly; });
+
+  // Tap an emblem you're holding; tap it again to drop it.
+  const emblemButtons = emblems.map((id) => {
+    const button = el("button", { type: "button", className: "emblem-pick" },
+      tile(game?.items, id, "holder"), nameIn(game?.items, id).replace(/ Emblem$/, ""));
+    const mark = () => button.setAttribute("aria-pressed", String(listState.emblems.includes(id)));
+    button.onclick = () => {
+      listState.emblems = listState.emblems.includes(id)
+        ? listState.emblems.filter((e) => e !== id) : [...listState.emblems, id];
+      mark();
+      draw();
+    };
+    mark();
+    controls.push(mark);
+    return button;
+  });
+  const panel = el("div", { className: "card filter-panel", id: "filter-panel", hidden: !listState.open },
+    el("div", { className: "fields" },
+      field("Difficulty", picker("difficulty", "Difficulty",
+        [["", "Any difficulty"], ...["Easy", "Medium", "Hard"].map((v) => [v, v])])),
+      field("7-cost champions", picker("unlock", "7-cost champions",
+        [["", "Any"], ["none", "No 7-cost"], ["needs", "Needs 7-cost"]])),
+      field("Comp type", picker("style", "Comp type", [["", "Any comp type"],
+        ...STYLES.filter((s) => graded.some((g) => g.style === s)).map((s) => [s, s])])),
+      regions.length > 1 ? field("Region", regionSelect) : null),
+    el("label", { className: "check" }, solidOnly, "Hide comps with few games"),
+    emblems.length ? el("div", { className: "held" }, el("h3", { textContent: "Emblems I have" }),
+      el("div", { className: "emblem-shelf" }, ...emblemButtons)) : null);
+  toggle.setAttribute("aria-controls", "filter-panel");
+  toggle.setAttribute("aria-expanded", String(listState.open));
+  toggle.onclick = () => {
+    listState.open = !listState.open;
+    panel.hidden = !listState.open;
+    toggle.setAttribute("aria-expanded", String(listState.open));
+  };
+  const bar = el("div", { className: "filters" },
     el("div", { className: "finder" }, search, suggest),
-    picker("difficulty", "Difficulty",
-      [["", "Any difficulty"], ...["Easy", "Medium", "Hard"].map((v) => [v, v])]),
-    picker("unlock", "7-cost champions", [["", "Any unlock"], ["none", "No 7-cost"], ["needs", "Needs 7-cost"]]),
-    picker("style", "Comp type", [["", "Any comp type"],
-      ...STYLES.filter((s) => graded.some((g) => g.style === s)).map((s) => [s, s])]),
+    toggle,
     picker("sort", "Sort comps", Object.entries(SORTS).map(([key, [label]]) => [key, label])));
   draw();
   return [
-    el("div", { className: "list-head" }, el("h1", { textContent: "Best comps" }), filters),
+    el("div", { className: "list-head" }, el("h1", { textContent: "Best comps" }), bar),
+    panel,
     chips,
     count,
     list,

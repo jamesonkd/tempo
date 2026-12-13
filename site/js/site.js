@@ -103,7 +103,10 @@ async function render() {
     const regions = [...new Set(inPatch.map(regionOf))]
       .sort((a, b) => (b === "global") - (a === "global") || (b === index.home) - (a === index.home));
     fill($("region"), regions, regionLabel);
-    $("region").closest("label").hidden = regions.length < 2;
+    // The comp list has its own region picker, under Filters.
+    const onList = !["comp", "play", "me", "tiers", "builds"].includes(page);
+    $("region").closest("label").hidden = onList || regions.length < 2;
+    $("older").querySelector("summary").textContent = onList ? "Patch and rank" : "Patch, region and rank";
     const region = $("region").value;
     const inRegion = inPatch.filter((s) => regionOf(s) === region);
     fill($("rank"), inRegion.map((s) => s.rank), rankLabel);
