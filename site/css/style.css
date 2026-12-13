@@ -97,6 +97,11 @@ footer { padding-top: 16px; padding-bottom: 24px; font-size: 11px; color: var(--
 .tile { --edge: #6f6d7c; position: relative; display: inline-grid; place-items: center; flex: none; width: var(--size, 50px); height: calc(var(--size, 50px) * 1.12); background: var(--edge); clip-path: var(--hex); color: #d9d4f5; font: 500 12px var(--mono); }
 .tile::before { content: ""; position: absolute; inset: 3px; background: #25252e; clip-path: var(--hex); }
 .tile span { position: relative; }
+.tile.loaded > span { visibility: hidden; }
+.tile.medium.emblem-art { --size: 46px; margin-bottom: 4px; }
+.tile.medium.emblem-art.made { background: #25252e; }
+.tile.medium.emblem-art.made::before { display: none; }
+.tile.medium.emblem-art.made img { inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; border-radius: 0; }
 .tile img { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: cover; clip-path: var(--hex); }
 .cost-2 { --edge: #3f9c5a; }
 .cost-3 { --edge: #3d7fd9; }

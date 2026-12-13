@@ -1,8 +1,9 @@
 // Builds each page's DOM. Text always goes in through textContent.
 import { wantedEmblem } from "./augments.js";
+import { drawEmblem } from "./emblem.js";
 import {
   fewBoards, STYLES, adjustedAverage, compLabels, costOf, difficulty, itemsFor, matchingComp, nameIn, percent,
-  playstyle, isFinished, recipeOf, plainText, sevenCosts, tierLetter, plain,
+  playstyle, isFinished, recipeOf, plainText, sevenCosts, tierLetter, plain, itemKind,
 } from "./data.js";
 import { UNLOCK_PATCH, unlockOf } from "./unlocks.js";
 
@@ -24,6 +25,7 @@ export function tile(table, id, className = "") {
   if (url) {
     const image = el("img", { src: url, alt: name, loading: "lazy" });
     image.onerror = () => image.remove();
+    image.onload = () => box.classList.add("loaded");  // hides the initials behind see-through art
     box.append(image);
   }
   // Champions that start locked get a faint padlock; clicking it says how to unlock them.
@@ -483,6 +485,25 @@ export function compList({ stats, before, game, base }) {
 
 const TIER_TABS = [["units", "Units", "champions"], ["items", "Items", "items"], ["traits", "Traits", "traits"]];
 
+// A trait with no emblem item gets one drawn to match the emblems you can't craft
+// (js/emblem.js). Until it is ready, or if it can't be drawn, the trait's own symbol shows.
+function emblemLike(game, id) {
+  const box = tile(game.traits, id, "medium emblem-art made");
+  const uncraftable = Object.keys(game.items ?? {})
+    .filter((item) => itemKind(item) === "emblem" && !recipeOf(game, item).length && game.items[item].icon)
+    .sort().map((item) => game.items[item].icon);
+  const symbol = game.traits?.[id]?.icon;
+  if (symbol && uncraftable.length) {
+    drawEmblem(symbol, uncraftable).then((art) => {
+      if (!art) return;
+      box.classList.remove("made");
+      box.querySelector("img")?.remove();
+      box.append(el("img", { src: art, alt: nameIn(game.traits, id) }));
+    });
+  }
+  return box;
+}
+
 export function tierPage({ stats, game, tab }) {
   const [key, , table] = TIER_TABS.find(([k]) => k === tab) ?? TIER_TABS[0];
   // Once game data is loaded, leave out rows it doesn't know (summons and the like).
@@ -490,6 +511,10 @@ export function tierPage({ stats, game, tab }) {
   const rows = stats[key].filter((r) => (!game?.[table] || game[table][r.id]) &&
     (key !== "items" || isFinished(r.id)));
   const graded = rows.map((row, index) => ({ ...row, letter: tierLetter(index, rows.length) }));
+  // A trait that comes as an emblem item is shown with that item's picture.
+  const emblems = new Map(Object.entries(game?.items ?? {})
+    .filter(([id]) => itemKind(id) === "emblem").map(([id, item]) => [plain(item.name), id]));
+  const emblemOf = (id) => emblems.get(plain(`${nameIn(game?.traits, id)} Emblem`));
   return [
     el("h1", { textContent: "Tier lists" }),
     el("div", { className: "tabs" }, ...TIER_TABS.map(([k, label]) =>
@@ -499,9 +524,14 @@ export function tierPage({ stats, game, tab }) {
       return members.length && el("div", { className: "tier-row" },
         el("b", { className: `tier-${letter}`, textContent: letter }),
         el("div", { className: "units" }, ...members.map((row) => {
-          const figure = el("div", { className: "unit" },
-            tile(game?.[table], row.id, key === "units" ? `cost-${costOf(game, row.id)}` : ""),
-            el("span", { className: "name", textContent: nameIn(game?.[table], row.id) }),
+          // Traits are pictured as their emblem items.
+          const emblem = key === "traits" ? emblemOf(row.id) : null;
+          const picture = [
+            emblem ? tile(game.items, emblem, "medium emblem-art")
+              : key === "traits" && game ? emblemLike(game, row.id)
+                : tile(game?.[table], row.id, key === "units" ? `cost-${costOf(game, row.id)}` : ""),
+            el("span", { className: "name", textContent: nameIn(game?.[table], row.id) })];
+          const figure = el("div", { className: "unit" }, ...picture,
             el("span", { className: "score", textContent: row.average.toFixed(2) }));
           figure.title = `${nameIn(game?.[table], row.id)}: average ${row.average}, ` +
             `top 4 ${percent(row.top4)}, ${row.boards} boards`;
