@@ -48,12 +48,12 @@ def stop_run(error):
 
 
 def find_players(riot):
-    """(puuid, tier) from the highest ranks that have enough players."""
+    """(puuid, tier) from Diamond and up, plus lower ranks if those have too few players."""
     players = [(puuid, tier) for tier in APEX_TIERS for puuid in riot.ladder(tier)]
     for tier in LOWER_TIERS:
-        if len(players) >= MIN_PLAYERS:
+        if tier not in store.HIGH_TIERS and len(players) >= MIN_PLAYERS:
             break
-        log(f"Only {len(players)} players so far; also sampling {tier}.")
+        log(f"{len(players)} players so far; also sampling {tier}.")
         for division in ("I", "II", "III", "IV"):
             players += [(puuid, tier) for puuid in riot.entries(tier, division)]
     return players
@@ -72,7 +72,8 @@ def rejection_report(rejected):
 
 
 def players_to_ask(riot, players, shuffle, stamp):
-    """Who to ask about, best first: players never asked, then the longest ago.
+    """Who to ask about, best first: Diamond and up before everyone else, and within each, players
+    never asked, then the longest ago.
 
     `players` is the remembered pool: the ladders are added to it each run, and so are the
     opponents seen in every game fetched. Someone asked within the last few hours is skipped, as
@@ -89,7 +90,8 @@ def players_to_ask(riot, players, shuffle, stamp):
     pool = [p for p, v in players.items()
             if v.get("r") == region and stamp - v.get("q", 0) >= RECHECK_SECONDS]
     shuffle(pool)
-    pool.sort(key=lambda p: players[p].get("q", 0))  # stable: never asked (0) first
+    # Stable sort: never asked (0) first within each group.
+    pool.sort(key=lambda p: (players[p].get("t") not in store.HIGH_TIERS, players[p].get("q", 0)))
     return pool
 
 
@@ -153,8 +155,12 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
             continue  # forgotten since the list was made
         try:
             if known is not None:
-                tier = verified_tier(riot, known, puuid, stamp)
+                guess, tier = tier, verified_tier(riot, known, puuid, stamp)
                 if tier not in TIERS:
+                    failures = 0
+                    continue
+                if guess in store.HIGH_TIERS and tier not in store.HIGH_TIERS:
+                    order.append((puuid, tier, known))  # not as high as thought: ask after the rest
                     failures = 0
                     continue
             since = stamp - LOOKBACK_SECONDS
@@ -194,6 +200,7 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
 
 
 GLOBAL = "global"
+HIGH_SLICE = "diamondplus"  # every rank in store.HIGH_TIERS together
 
 
 def regions_of(env):
@@ -232,8 +239,9 @@ def build_slices(records, home=None):
         if len(present) > 1:
             groups += [(w, [r for r in in_patch if where[r["id"]] == w]) for w in present]
         for region, members in groups:
-            for rank in ("all", *TIERS):
-                chosen = [r for r in members if rank in ("all", r["rank"])]
+            for rank in ("all", HIGH_SLICE, *TIERS):
+                wanted = store.HIGH_TIERS if rank == HIGH_SLICE else (rank,)
+                chosen = [r for r in members if rank == "all" or r["rank"] in wanted]
                 if chosen:
                     slices[patch, region, rank] = {**aggregate.summarize(chosen),
                                                    "championTraits": champion_traits,

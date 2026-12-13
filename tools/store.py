@@ -11,6 +11,10 @@ import re
 RANKED_QUEUE = 1100
 KEEP_PATCHES = 2
 MAX_MATCHES = 60000
+# The ranks we care about most: asked about first, kept longest and shown together on the site.
+HIGH_TIERS = ("challenger", "grandmaster", "master", "diamond")
+# When the cache is full, Platinum games go first, then Emerald; anything else is kept longest.
+KEEP_PRIORITY = {"platinum": 0, "emerald": 1}
 # Set 19 matches carry no readable version, so their patch comes from the date
 # played. Add each new patch from Riot's TFT patch schedule:
 # https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics
@@ -153,11 +157,15 @@ def save_players(path, players):
 
 
 def prune_players(players):
-    """Keep the most recently found players when there are too many."""
+    """When there are too many, keep confirmed Diamond+ players, then the most recently found."""
     if len(players) <= MAX_PLAYERS:
         return players
-    newest = sorted(players, key=lambda p: players[p].get("f", 0), reverse=True)[:MAX_PLAYERS]
-    return {p: players[p] for p in newest}
+
+    def worth(puuid):
+        known = players[puuid]
+        return bool(known.get("v")) and known.get("t") in HIGH_TIERS, known.get("f", 0)
+
+    return {p: players[p] for p in sorted(players, key=worth, reverse=True)[:MAX_PLAYERS]}
 
 
 def prune(records):
@@ -165,7 +173,10 @@ def prune(records):
     patches = sorted({r["patch"] for r in records.values() if "patch" in r}, key=patch_key)
     keep = set(patches[-KEEP_PATCHES:])
     ordered = sorted(records.values(), key=lambda r: r["time"], reverse=True)
-    ranked = [r for r in ordered if r.get("patch") in keep][:MAX_MATCHES]
+    # A newer patch always beats an older one, then rank; the sort leaves newest first within each.
+    ranked = sorted((r for r in ordered if r.get("patch") in keep),
+                    key=lambda r: (patch_key(r["patch"]), KEEP_PRIORITY.get(r.get("rank"), 2)),
+                    reverse=True)[:MAX_MATCHES]
     skipped = [r for r in ordered if "patch" not in r][:MAX_MATCHES]
     return {r["id"]: r for r in ranked + skipped}
 

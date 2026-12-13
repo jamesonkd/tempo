@@ -51,9 +51,10 @@ The Firebase service credential is not needed until the phase 2 collector.
 
 ## Phase 2: the collector
 
-The **Collect stats** workflow records our LP, fetches recent matches from high-rank players (Diamond
-and below while the top ladders are empty after a reset) for
-up to 40 minutes, and publishes comp and tier stats to the `data` branch, which is then deployed
+The **Collect stats** workflow records our LP, fetches recent matches for up to 40 minutes, asking
+Diamond and higher players first (Emerald and Platinum once those are used up). The site opens on
+the Diamond+ view, and when the match cache is full, Platinum games are dropped first, then Emerald.
+It and publishes comp and tier stats to the `data` branch, which is then deployed
 with the site. Game names and costs come from Community Dragon. A failed run keeps the last good
 stats and the site shows a warning.
 

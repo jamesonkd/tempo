@@ -8,7 +8,8 @@ import { minePage } from "./mine.js";
 import { playPage } from "./play.js";
 
 const $ = (id) => document.getElementById(id);
-const rankLabel = (r) => (r === "all" ? "All sampled" : r[0].toUpperCase() + r.slice(1));
+const RANKS = { all: "All sampled", diamondplus: "Diamond+" };
+const rankLabel = (r) => RANKS[r] ?? r[0].toUpperCase() + r.slice(1);
 const REGIONS = { global: "All regions", americas: "Americas", europe: "Europe", asia: "Korea and Japan", sea: "Southeast Asia" };
 const regionLabel = (r) => REGIONS[r] ?? r;
 // Files from before regions existed have none: they hold the one region that was collected.
@@ -109,7 +110,10 @@ async function render() {
     $("older").querySelector("summary").textContent = onList ? "Patch and rank" : "Patch, region and rank";
     const region = $("region").value;
     const inRegion = inPatch.filter((s) => regionOf(s) === region);
-    fill($("rank"), inRegion.map((s) => s.rank), rankLabel);
+    // Diamond and up comes first, except while it has too few games to trust (a new patch).
+    const main = inRegion.some((s) => s.rank === "diamondplus" && !s.early) ? "diamondplus" : "all";
+    const ranks = inRegion.map((s) => s.rank).sort((a, b) => (b === main) - (a === main));
+    fill($("rank"), ranks, rankLabel);
     const rank = $("rank").value;
     const older = previousPatch(patches, $("patch").value);
     const oldSlice = index.slices.find((s) => s.patch === older && s.rank === rank && regionOf(s) === region);

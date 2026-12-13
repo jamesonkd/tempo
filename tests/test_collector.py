@@ -81,6 +81,26 @@ class StoreTests(unittest.TestCase):
         }
         self.assertEqual(set(store.prune(records)), {"16.9", "16.10"})
 
+    def test_a_full_cache_drops_platinum_first_but_never_keeps_an_old_patch_over_a_new_one(self):
+        def record(name, rank, patch="16.3", time=1):
+            game = match(name, version=f"Version {patch}.1.1", time=time)
+            return name, store.compact(game, rank)
+
+        records = dict([record("plat-new", "platinum", time=9), record("emerald", "emerald", time=5),
+                        record("diamond", "diamond", time=2), record("master", "master", time=1),
+                        record("old-master", "master", patch="16.2", time=8)])
+        with mock.patch.object(store, "MAX_MATCHES", 3):
+            self.assertEqual(set(store.prune(records)), {"diamond", "master", "emerald"})
+        with mock.patch.object(store, "MAX_MATCHES", 4):
+            self.assertEqual(set(store.prune(records)),
+                             {"diamond", "master", "emerald", "plat-new"})
+
+    def test_a_full_player_pool_keeps_confirmed_diamond_and_up(self):
+        players = {"confirmed": {"t": "diamond", "v": 5, "f": 1},
+                   "guess": {"t": "diamond", "f": 2}, "plat": {"t": "platinum", "v": 5, "f": 3}}
+        with mock.patch.object(store, "MAX_PLAYERS", 2):
+            self.assertEqual(set(store.prune_players(players)), {"confirmed", "plat"})
+
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "m.jsonl.gz"
@@ -471,13 +491,15 @@ class LadderTests(unittest.TestCase):
             players = collect.find_players(Riot("k", "americas", get=get, limiter=mock.Mock()))
         self.assertEqual({tier for _, tier in players}, {"diamond"})
         self.assertEqual(len(players), 80)
+        self.assertEqual(len(urls), 7)  # nothing below Diamond once there are enough
         self.assertIn("/entries/DIAMOND/I?", urls[3])
 
         full = {"entries": [{"puuid": str(i)} for i in range(60)]}
         urls.clear()
-        collect.find_players(Riot("k", "americas", get=lambda u: urls.append(u) or full,
+        collect.find_players(Riot("k", "americas", get=lambda u: urls.append(u) or ([] if "/entries/" in u else full),
                                   limiter=mock.Mock()))
-        self.assertEqual(len(urls), 3)
+        self.assertEqual(len(urls), 7)  # Diamond is read even when the top ladders are full
+        self.assertFalse([u for u in urls if "EMERALD" in u or "PLATINUM" in u])
 
 
 class OtherTests(unittest.TestCase):
@@ -569,6 +591,13 @@ class RegionTests(unittest.TestCase):
         self.assertEqual({region for _, region, _ in slices}, {"global", "americas", "asia"})
         self.assertEqual(slices["16.3", "global", "all"]["matches"], 6)
         self.assertEqual(slices["16.3", "asia", "all"]["matches"], 3)
+
+    def test_diamond_and_up_are_published_together(self):
+        records = {f"NA1_{n}": store.compact(match(f"NA1_{n}"), rank)
+                   for n, rank in enumerate(("master", "diamond", "emerald"))}
+        _, slices = collect.build_slices(records, "americas")
+        self.assertEqual(slices["16.3", "global", "diamondplus"]["matches"], 2)
+        self.assertEqual(slices["16.3", "global", "all"]["matches"], 3)
 
     def test_a_failing_region_does_not_stop_the_others(self):
         class Region(FakeRiot):
@@ -690,6 +719,23 @@ class PlayerPoolTests(unittest.TestCase):
         self.crawl(riot, players, now=1_000_000)
         order = [p for p, _ in riot.asked]
         self.assertLess(order.index("new"), order.index("old"))
+
+    def test_diamond_and_up_are_asked_first(self):
+        players = {"plat": {"t": "platinum", "r": "americas", "q": 0, "f": 1, "v": 999_999},
+                   "dia": {"t": "diamond", "r": "americas", "q": 5, "f": 1, "v": 999_999}}
+        riot = self.Riot([])
+        self.crawl(riot, players)
+        order = [p for p, _ in riot.asked]
+        self.assertLess(order.index("dia"), order.index("plat"))
+
+    def test_a_guess_that_turns_out_lower_waits_behind_diamond_and_up(self):
+        players = {"guess": {"t": "diamond", "r": "americas", "q": 0, "f": 1, "v": 0},
+                   "dia": {"t": "diamond", "r": "americas", "q": 5, "f": 1, "v": 999_999}}
+        riot = self.Riot([], tiers={"guess": "EMERALD"})
+        self.crawl(riot, players)
+        order = [p for p, _ in riot.asked]
+        self.assertLess(order.index("dia"), order.index("guess"))
+        self.assertEqual(order.count("guess"), 1)
 
     def test_running_out_of_time_leaves_a_player_to_be_asked_again(self):
         players = {}
