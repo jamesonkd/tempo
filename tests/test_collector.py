@@ -3,6 +3,7 @@ import itertools
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -611,6 +612,34 @@ class RegionTests(unittest.TestCase):
             [Region("americas", ["NA1_1"], RiotError("down", 500)), working], records, 1, [])
         self.assertEqual(added, 1)
         self.assertIn("KR_1", records)
+
+    def test_regions_are_collected_at_the_same_time_and_share_one_player_pool(self):
+        together = threading.Barrier(2, timeout=5)  # breaks if the regions take turns
+
+        class Region(FakeRiot):
+            def __init__(self, region, ids):
+                super().__init__(ids)
+                self.region = region
+
+            def ladder(self, tier):
+                if tier == "challenger":
+                    together.wait()
+                return [f"{self.region}-{tier}"]
+
+            def match(self, match_id):
+                found = super().match(match_id)
+                found["metadata"]["participants"] = [f"{self.region}-opponent"]
+                return found
+
+        players = {"elsewhere": {"t": "master", "r": "sea", "q": 0, "f": 1}}
+        records = {}
+        added = collect.crawl_regions(
+            [Region("americas", ["NA1_1"]), Region("asia", ["KR_1"])], records, 1, [], players)
+        self.assertEqual(added, 2)
+        self.assertEqual(set(records), {"NA1_1", "KR_1"})
+        self.assertEqual(players["americas-opponent"]["r"], "americas")
+        self.assertEqual(players["asia-opponent"]["r"], "asia")
+        self.assertIn("elsewhere", players)
 
     def test_a_key_error_stops_every_region(self):
         class Region(FakeRiot):
