@@ -25,6 +25,36 @@ window.addEventListener("hashchange", () => {
   if (!location.hash.startsWith("#/play/")) wakeLock?.release();
 });
 
+// Shrinks whatever is too tall for the screen, so the view never needs scrolling on a window wide
+// enough for two columns. Narrower ones (phones) stack everything and scroll as usual.
+function fit() {
+  const root = document.querySelector(".play");
+  if (!root) return;
+  const main = root.querySelector(".play-main");
+  const side = root.querySelector(".play-side");
+  const board = root.querySelector(".board");
+  side.style.zoom = "";
+  board.style.maxWidth = "";
+  if (!matchMedia("(min-width: 900px)").matches) return;
+  window.scrollTo(0, 0);
+  const room = window.innerHeight - 10;
+  // The lists first: they reflow as they shrink, so a few passes settle them.
+  for (let pass = 0; pass < 4; pass++) {
+    const box = side.getBoundingClientRect();
+    if (box.bottom <= room) break;
+    const zoom = parseFloat(getComputedStyle(side).zoom) || 1;
+    side.style.zoom = zoom * Math.max(0.8, (room - box.top) / box.height);
+  }
+  // Then the board, which is about twice as wide as it is tall.
+  for (let pass = 0; pass < 4; pass++) {
+    const over = main.getBoundingClientRect().bottom - room;
+    if (over <= 0) break;
+    const { width, height } = board.getBoundingClientRect();
+    board.style.maxWidth = `${Math.max(360, width - over * (width / height))}px`;
+  }
+}
+window.addEventListener("resize", fit);
+
 const block = (title, ...children) =>
   el("section", { className: "card panel" }, el("h3", { textContent: title }), ...children);
 
@@ -70,11 +100,17 @@ export function playPage({ stats, game, id }) {
   };
 
   draw(null);
+  // After the caller has put the view on the page, and again once the fonts have arrived.
+  requestAnimationFrame(fit);
+  document.fonts.ready.then(() => requestAnimationFrame(fit));
   if (myId()) {
     listGuides()
       .then((guides) => {
         const [guide] = guidesFor(comp, guides);
-        if (guide) draw(guide);
+        if (guide) {
+          draw(guide);
+          requestAnimationFrame(fit);
+        }
       })
       .catch((error) => console.error(error));
   }

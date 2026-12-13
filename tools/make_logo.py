@@ -7,8 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "site" / "img"
-RING, BACK = "#c7bdfa", "#0f1014"
-VIOLET, BLUE = (128, 53, 240), (47, 106, 240)
+BACK = "#0f1014"
+# Hextech gold, light to deep, running from the top left.
+GOLD = [(243, 220, 166), (200, 162, 83), (143, 112, 52)]
 
 # A path is a start point followed by line ends (x, y) and curves (cx, cy, x, y).
 OUTER = [(473, 208), (512, 186, 551, 208), (754, 325), (793, 347, 793, 392), (793, 634),
@@ -62,15 +63,27 @@ def points(path, steps=16):
     return out
 
 
+def stops(colors):
+    return "".join(f'<stop offset="{i / (len(colors) - 1):g}" stop-color="#{r:02x}{g:02x}{b:02x}"/>'
+                   for i, (r, g, b) in enumerate(colors))
+
+
+def shade(t):
+    """The colour a fraction t of the way along the gold."""
+    at = min(1, max(0, t)) * (len(GOLD) - 1)
+    i = min(int(at), len(GOLD) - 2)
+    return tuple(round(a + (b - a) * (at - i)) for a, b in zip(GOLD[i], GOLD[i + 1]))
+
+
 def svg(view, pieces, background="", letter_color=None):
-    """letter_color replaces the violet-to-blue gradient on the T."""
+    """letter_color replaces the gold gradient on the T."""
     letters = "".join(f'<path d="{d(p)}"/>' for p in pieces)
     gradient = "" if letter_color else (
         '<linearGradient id="t" gradientUnits="userSpaceOnUse" x1="354" y1="0" x2="670" y2="0">'
-        '<stop offset="0" stop-color="#8035f0"/><stop offset="1" stop-color="#2f6af0"/>'
-        '</linearGradient>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}">{background}{gradient}'
-            f'<path fill="{RING}" fill-rule="evenodd" d="{d(OUTER)}{d(INNER)}"/>'
+        f'{stops(GOLD[:2])}</linearGradient>')
+    ring = f'<linearGradient id="r" x1="0" y1="0" x2="1" y2="1">{stops(GOLD)}</linearGradient>'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}">{background}{gradient}{ring}'
+            f'<path fill="url(#r)" fill-rule="evenodd" d="{d(OUTER)}{d(INNER)}"/>'
             f'<g fill="{letter_color or "url(#t)"}">{letters}</g></svg>\n')
 
 
@@ -88,22 +101,27 @@ def raster(size, crop, pieces, radius=0, oversample=4):
 
     canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     ImageDraw.Draw(canvas).rounded_rectangle((0, 0, big - 1, big - 1), radius * oversample, fill=BACK)
-    canvas.paste(RING, mask=ImageChops.subtract(mask(OUTER), mask(INNER)))
+    # The ring is shaded corner to corner, the T left to right.
+    span = [(x - left) * scale for x in (231, 793)], [(y - top) * scale for y in (208, 838)]
+    (x0, x1), (y0, y1) = span
+    diagonal = Image.new("RGB", (big, big))
+    diagonal.putdata([shade(((x - x0) / (x1 - x0) + (y - y0) / (y1 - y0)) / 2)
+                      for y in range(big) for x in range(big)])
+    canvas.paste(diagonal, mask=ImageChops.subtract(mask(OUTER), mask(INNER)))
 
-    gradient = Image.new("RGB", (big, 1))
+    across = Image.new("RGB", (big, 1))
     for px in range(big):
-        t = min(1, max(0, (px / scale + left - 354) / (670 - 354)))
-        gradient.putpixel((px, 0), tuple(round(a + (b - a) * t) for a, b in zip(VIOLET, BLUE)))
-    gradient = gradient.resize((big, big))
+        across.putpixel((px, 0), shade((px / scale + left - 354) / (670 - 354) / 2))
+    across = across.resize((big, big))
     for piece in pieces:
-        canvas.paste(gradient, mask=mask(piece))
+        canvas.paste(across, mask=mask(piece))
     return canvas.resize((size, size), Image.LANCZOS)
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     # Header and sidebar: a faint frosted white glass center with a white T, so it stands out
-    # on the violet glow. Brightest at the top left, like the sheen on the page's panes.
+    # on the dark page. Brightest at the top left, like the sheen on the page's panes.
     glass = ('<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
              '<stop offset="0" stop-color="#fff" stop-opacity=".42"/>'
              '<stop offset=".5" stop-color="#fff" stop-opacity=".24"/>'

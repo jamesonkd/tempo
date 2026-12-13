@@ -4,13 +4,20 @@ import { groupFamilies } from "./families.js";
 
 const cache = new Map();
 
-// Item parts aren't recommendations. Older stats files still list them, so drop them here.
-export const isFinished = (id) => !id.includes("Component");
+// Item parts aren't recommendations, and neither are the Tactician's items: they add a team slot
+// but no stats, so they sit on whoever was spare and look good only because those boards win.
+// The stats files still list both, so they are dropped here.
+export const isFinished = (id) => !id.includes("Component") && !id.includes("Tactician");
 
 function withoutParts(file) {
   for (const unit of (file?.comps ?? []).flatMap((c) => c.units)) {
     unit.items = unit.items?.filter(isFinished);
     unit.topItems = unit.topItems?.filter((i) => isFinished(i.id));
+  }
+  for (const build of Object.values(file?.builds ?? {})) {
+    for (const key of ["items", "emblems", "pairs", "sets"]) {
+      build[key] = build[key]?.filter((row) => row.items.every(isFinished));
+    }
   }
   if (file?.comps && !file.grouped) {
     file.grouped = true;

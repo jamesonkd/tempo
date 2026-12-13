@@ -1,5 +1,6 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { startSite, hideSite } from "./site.js";
+import { gatherSignIn } from "./signin.js";
 import { claimKey, connectGuides, disconnectGuides, ensureClaim } from "./guides.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
@@ -37,10 +38,16 @@ async function start() {
   const session = auth.getAuth(app);
   const db = store.getFirestore(app);
 
+  // Set by the button, so the animation plays for signing in and not on every visit.
+  let signingIn = false;
+  let reveal = null;  // ends the sign-in animation once there is something to show
+
   $("sign-in").addEventListener("click", async () => {
+    signingIn = true;
     try {
       await auth.signInWithPopup(session, new auth.GoogleAuthProvider());
     } catch (error) {
+      signingIn = false;
       showStatus(`Sign-in failed (${error.code ?? error.message}).`);
     }
   });
@@ -49,12 +56,22 @@ async function start() {
 
   auth.onAuthStateChanged(session, async (user) => {
     if (!user) {
+      reveal?.(false);
+      reveal = null;
       showSignedOut();
       showStatus("");
       return;
     }
-    $("welcome").hidden = true;
-    delete document.body.dataset.welcome;
+    const leaveWelcome = () => {
+      $("welcome").hidden = true;
+      delete document.body.dataset.welcome;
+    };
+    if (signingIn) {
+      signingIn = false;
+      reveal = gatherSignIn($("welcome"), leaveWelcome);  // plays once the loading below is done
+    } else {
+      leaveWelcome();
+    }
     $("sign-in").hidden = true;
     $("sign-out").hidden = false;
     hideSite();
@@ -64,6 +81,8 @@ async function start() {
     showStatus("Checking access…");
     $("join").hidden = true;
     await enter(user);
+    reveal?.();
+    reveal = null;
   });
 
   async function enter(user) {
