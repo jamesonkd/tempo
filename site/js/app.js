@@ -30,16 +30,22 @@ function showSignedOut() {
 const GUEST = "tempo-guest";
 const SIGN_OUT = $("sign-out").textContent;
 
-async function showGuest() {
+// `animate` plays the sign-in animation: on a click, not when a refresh brings the guest back.
+async function showGuest(animate = false) {
   sessionStorage.setItem(GUEST, "1");
   document.body.dataset.guest = "";
-  $("welcome").hidden = true;
-  delete document.body.dataset.welcome;
+  const leaveWelcome = () => {
+    $("welcome").hidden = true;
+    delete document.body.dataset.welcome;
+  };
+  const reveal = animate ? gatherSignIn($("welcome"), leaveWelcome) : null;
+  if (!reveal) leaveWelcome();
   $("sign-in").hidden = true;
   $("sign-out").hidden = false;
   $("sign-out").textContent = "Leave guest view";
   if (location.hash.startsWith("#/me")) location.hash = "#/";
   await startSite();
+  reveal?.();
 }
 
 async function start() {
@@ -76,7 +82,7 @@ async function start() {
     sessionStorage.removeItem(GUEST);
     showSignedOut();
   });
-  $("guest").addEventListener("click", showGuest);
+  $("guest").addEventListener("click", () => showGuest(true));
 
   auth.onAuthStateChanged(session, async (user) => {
     if (!user) {
