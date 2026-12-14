@@ -11,6 +11,10 @@ on:
       wait:
         description: Minutes to wait before starting (each collect starts the next one with a wait)
         default: "0"
+      trial:
+        description: Try out the code on a branch. Fetches and builds, but saves and publishes nothing
+        type: boolean
+        default: false
   schedule:
     # GitHub drops many scheduled runs when busy, so each collect also starts the next one (last
     # step). The schedule is a backup in case that chain breaks.
@@ -20,7 +24,8 @@ permissions:
   actions: write
   issues: write
 concurrency:
-  group: collect
+  # A trial must not take the place of the next real collect in the queue.
+  group: ${{ inputs.trial && 'collect-trial' || 'collect' }}
 jobs:
   collect:
     # Scheduled runs stay off until a non-expiring key is in place (repository variable).
@@ -67,15 +72,15 @@ jobs:
           RIOT_REGIONS: ${{ inputs.regions || vars.RIOT_REGIONS }}
           RIOT_ID: ${{ secrets.RIOT_ID }}
           FRIEND_RIOT_ID: ${{ secrets.FRIEND_RIOT_ID }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ !inputs.trial && secrets.FIREBASE_SERVICE_ACCOUNT || '' }}
       - name: Save match cache
-        if: ${{ !cancelled() && hashFiles('data/matches.jsonl.gz') != '' }}
+        if: ${{ !cancelled() && !inputs.trial && hashFiles('data/matches.jsonl.gz') != '' }}
         uses: actions/cache/save@v5
         with:
           path: data/matches.jsonl.gz
           key: matches-v3-${{ github.run_id }}
       - name: Save player cache
-        if: ${{ !cancelled() && hashFiles('data/players.json.gz') != '' }}
+        if: ${{ !cancelled() && !inputs.trial && hashFiles('data/players.json.gz') != '' }}
         uses: actions/cache/save@v5
         with:
           path: data/players.json.gz
@@ -98,7 +103,7 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md
           fi
       - name: Publish to the data branch and redeploy
-        if: ${{ !cancelled() && hashFiles('data/public/status.json') != '' }}
+        if: ${{ !cancelled() && !inputs.trial && hashFiles('data/public/status.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -114,7 +119,7 @@ jobs:
       # Even after a failure, so a passing Riot outage doesn't stop collecting. Cancelling a run,
       # or setting COLLECT_ENABLED to anything but true, stops the chain.
       - name: Start the next collect
-        if: ${{ !cancelled() && vars.COLLECT_ENABLED == 'true' }}
+        if: ${{ !cancelled() && !inputs.trial && vars.COLLECT_ENABLED == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref main -f minutes=40 -f wait=60

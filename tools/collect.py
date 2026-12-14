@@ -6,11 +6,13 @@ FIREBASE_SERVICE_ACCOUNT. Logs never include names or IDs.
 """
 import argparse
 import collections
+import concurrent.futures
 import datetime
 import json
 import os
 import random
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -357,18 +359,57 @@ def make_clients(env):
 
 
 def crawl_regions(clients, records, minutes, rejected, players=None):
-    """Share the time between the regions. A region that fails doesn't stop the others."""
-    added = failed = 0
+    """Crawl every region at once, each for the whole time: Riot limits requests per region.
+
+    A region that fails doesn't stop the others, unless the error would hit them all too. Each
+    region works on its own part of the player pool, so no two threads walk the same dictionary;
+    `records` is shared, but match IDs differ between regions and it is only read by ID.
+    """
     before = len(records)
-    for number, client in enumerate(clients):
-        deadline = time.monotonic() + minutes * 60 / len(clients)
+    deadline = time.monotonic() + minutes * 60
+    stop = threading.Event()
+    pools = [None] * len(clients)
+    if players is not None:
+        pools = [{p: v for p, v in players.items() if v.get("r") == client.region}
+                 for client in clients]
+
+    def clock():
+        return float("inf") if stop.is_set() else time.monotonic()  # "out of time" once stopped
+
+    def one(client, pool):
         try:
-            added += crawl(client, records, deadline, rejected=rejected, players=players)
+            return crawl(client, records, deadline, clock=clock, rejected=rejected, players=pool)
         except RiotError as error:
-            if stop_run(error) or len(clients) == 1:
-                raise
+            if stop_run(error):
+                stop.set()
+            raise
+        except BaseException:
+            stop.set()
+            raise
+
+    with concurrent.futures.ThreadPoolExecutor(len(clients)) as executor:
+        futures = [executor.submit(one, client, pool) for client, pool in zip(clients, pools)]
+
+    if players is not None:
+        sampled = {client.region for client in clients}
+        for puuid in [p for p, v in players.items() if v.get("r") in sampled]:
+            del players[puuid]  # so that players a region forgot stay forgotten
+        for pool in pools:
+            players.update(pool)
+
+    added = failed = 0
+    fatal = last = None
+    for client, future in zip(clients, futures):
+        error = future.exception()
+        if error is None:
+            added += future.result()
+        elif not isinstance(error, RiotError) or stop_run(error) or len(clients) == 1:
+            fatal = fatal or error
+        else:
             log(f"::warning::Collecting from {client.region} failed: {error}")
             failed, last = failed + 1, error
+    if fatal:
+        raise fatal
     if failed == len(clients) and len(records) == before:
         raise RiotError(f"every region failed, the last with: {last}", last.status)
     return added
@@ -384,6 +425,7 @@ def fetch(env, minutes, riot, cache, players_cache):
     record_lp(home_client, env, riot_ids)
     record_games(home_client, env, riot_ids)
     rejected = []
+    known_matches = set(records)
     try:
         if players is not None:
             fresh = sum(1 for v in players.values() if not v.get("q"))
@@ -396,6 +438,10 @@ def fetch(env, minutes, riot, cache, players_cache):
             store.save_players(players_cache, store.prune_players(players))
         if rejected:
             log(f"Not counted: {rejection_report(rejected)}")
+        ranks = collections.Counter(r["rank"] for match_id, r in records.items()
+                                    if match_id not in known_matches and "rank" in r)
+        log("New ranked matches by rank: "
+            + (", ".join(f"{tier} {ranks[tier]}" for tier in TIERS if ranks[tier]) or "none"))
         records = store.prune(records)
         store.save(cache, records)  # keep what was fetched, even on failure
     if rejected and not any(r.get("boards") for r in records.values()):

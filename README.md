@@ -83,7 +83,7 @@ never checked first, then those checked longest ago, and only for games since th
 repeat runs find new games instead of the same ones. It holds at most 30,000 players.
 
 Optional variable `RIOT_REGIONS`, such as `americas,europe,asia`: the collector then samples each of
-those regions in turn, splitting the time between them (`RIOT_REGION` stays your home region, used for
+those regions at the same time, each for the whole run (`RIOT_REGION` stays your home region, used for
 your own games and rank). Stats are published for each region and for all of them together, and the
 site gets a Region filter. The same list can be typed into the `regions` box when running Collect
 stats by hand. Without it only your own region is sampled. Patch day arrives at different hours in
