@@ -92,9 +92,30 @@ class RepeatTests(unittest.TestCase):
     def test_a_smaller_part_one_champion_short_is_left_out(self):
         self.assertEqual(self.sizes(self.part("ABCD", 50), self.part("ABC", 30)), [50])
 
-    def test_a_bigger_or_two_short_part_stays_its_own_comp(self):
-        self.assertEqual(self.sizes(self.part("ABCD", 30), self.part("ABC", 50)), [50, 30])
+    def test_a_smaller_part_one_champion_over_is_left_out(self):
+        self.assertEqual(self.sizes(self.part("ABCD", 30), self.part("ABC", 50)), [50])
+
+    def test_a_two_short_part_stays_its_own_comp(self):
         self.assertEqual(self.sizes(self.part("ABCD", 50), self.part("AB", 30)), [50, 30])
+
+
+class AverageTests(unittest.TestCase):
+    def boards(self, units, count, placement, trait_tier=2):
+        return [{"placement": placement, "level": len(units),
+                 "traits": [{"id": "T", "tier": trait_tier, "count": 4, "total": 3}],
+                 "units": [{"id": u, "items": [], "stars": 1} for u in units]}] * count
+
+    def test_boards_that_missed_the_trait_count_in_the_average(self):
+        boards = self.boards("ABCDEFGH", 60, 2) + self.boards("ABCDEFG", 15, 7, trait_tier=1)
+        comp, = aggregate.describe_comps(boards)
+        self.assertEqual((comp["boards"], comp["average"]), (75, 3.0))
+        self.assertEqual((comp["finished"]["boards"], comp["finished"]["average"]), (60, 2))
+        self.assertEqual(len(comp["units"]), 8)
+
+    def test_unrelated_boards_do_not_count(self):
+        boards = self.boards("ABCDEFGH", 60, 2) + self.boards("STUVWXYZ", 10, 8)
+        comp, = aggregate.describe_comps(boards)
+        self.assertEqual(comp["boards"], 60)
 
 
 class CarryTests(unittest.TestCase):
