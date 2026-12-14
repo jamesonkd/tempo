@@ -45,6 +45,14 @@ Run from this folder, then open <http://localhost:5173>:
 
 The Firebase service credential is not needed until the phase 2 collector.
 
+## Board positions and guests
+
+Comp boards copy TFT Academy's board for the same comp; MetaTFT's most played hexes fill in the
+champions and comps theirs lacks. The collector refreshes `boards.json` about once a day and opens
+a "Board update failed" issue if a source cannot be read. A board saved in a guide still wins.
+
+The faint "guest" link on the welcome screen shows the public stats without signing in.
+
 ## Phase 1 is done when
 - [ ] Sign-in works for both accounts, and a third account is refused
 - [ ] The **Test match fetch** workflow passes

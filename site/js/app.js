@@ -18,9 +18,28 @@ function showSignedOut() {
   $("avatar").hidden = true;
   $("sign-in").hidden = false;
   $("sign-out").hidden = true;
+  $("sign-out").textContent = SIGN_OUT;
+  delete document.body.dataset.guest;
   hideSite();
   $("join").hidden = true;
   disconnectGuides();
+}
+
+// Looking around without an account: the public stats only. There is no sign-in, so the database
+// rules keep everyone's games and guides closed. Remembered until the tab is closed.
+const GUEST = "tempo-guest";
+const SIGN_OUT = $("sign-out").textContent;
+
+async function showGuest() {
+  sessionStorage.setItem(GUEST, "1");
+  document.body.dataset.guest = "";
+  $("welcome").hidden = true;
+  delete document.body.dataset.welcome;
+  $("sign-in").hidden = true;
+  $("sign-out").hidden = false;
+  $("sign-out").textContent = "Leave guest view";
+  if (location.hash.startsWith("#/me")) location.hash = "#/";
+  await startSite();
 }
 
 async function start() {
@@ -52,16 +71,25 @@ async function start() {
     }
   });
   $("welcome-sign-in").addEventListener("click", () => $("sign-in").click());
-  $("sign-out").addEventListener("click", () => auth.signOut(session));
+  $("sign-out").addEventListener("click", () => {
+    if (!sessionStorage.getItem(GUEST)) return auth.signOut(session);
+    sessionStorage.removeItem(GUEST);
+    showSignedOut();
+  });
+  $("guest").addEventListener("click", showGuest);
 
   auth.onAuthStateChanged(session, async (user) => {
     if (!user) {
       reveal?.(false);
       reveal = null;
-      showSignedOut();
       showStatus("");
+      if (sessionStorage.getItem(GUEST)) await showGuest();
+      else showSignedOut();
       return;
     }
+    sessionStorage.removeItem(GUEST);
+    delete document.body.dataset.guest;
+    $("sign-out").textContent = SIGN_OUT;
     const leaveWelcome = () => {
       $("welcome").hidden = true;
       delete document.body.dataset.welcome;

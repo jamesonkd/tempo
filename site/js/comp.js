@@ -46,9 +46,45 @@ export function usualCell(id, learned = LEARNED) {
   return row * COLUMNS + column;
 }
 
-// Unit ID to cell. Saved positions win; then the usual place from published boards, moved to the
-// nearest free hex in its row; everyone else is placed by what they usually build.
-export function layout(comp, game, saved = {}, learned = LEARNED) {
+let published = null;
+// The boards the collector reads from other sites (boards.json), or null before it has any.
+export const useBoards = (boards) => { published = boards; };
+
+const SAME_COMP = 0.6;  // how many of the champions two boards must share
+
+// The other sites' board for this comp, as unit ID to the hexes to try, best first. TFT Academy's,
+// picked by a person, when they have the comp. MetaTFT's players place everyone else: the whole
+// comp when TFT Academy lacks it, or the champions their board leaves out.
+export function publishedSpots(comp, game, boards = published) {
+  const champion = (id) => !game?.champions || id in game.champions;
+  const mine = comp.units.map((u) => u.id).filter(champion);
+  const closest = (list, champions) => list
+    .map((board) => {
+      const theirs = champions(board).filter(champion);
+      const shared = mine.filter((id) => theirs.includes(id)).length;
+      return [shared / Math.max(mine.length, theirs.length), board];
+    })
+    .filter(([share]) => share >= SAME_COMP)
+    .sort((a, b) => b[0] - a[0])[0]?.[1];
+
+  const picked = closest((boards?.academy ?? []).filter((b) => b.carry === comp.carry),
+    (b) => Object.keys(b.units));
+  const spots = new Map(mine.filter((id) => id in (picked?.units ?? {}))
+    .map((id) => [id, [picked.units[id]]]));
+  const played = closest((boards?.meta ?? []).filter((b) => b.units.includes(comp.carry)),
+    (b) => b.units);
+  // Most placements first, so a shared favourite hex goes to the champion seen on it most.
+  for (const id of mine.filter((i) => !spots.has(i) && played?.spots[i])
+    .sort((a, b) => played.spots[b][0] - played.spots[a][0])) {
+    spots.set(id, played.spots[id].slice(1));
+  }
+  return spots;
+}
+
+// Unit ID to cell. Saved positions win; then another site's board for the comp; then the usual
+// place from published boards, moved to the nearest free hex in its row; everyone else is placed
+// by what they usually build.
+export function layout(comp, game, saved = {}, learned = LEARNED, boards = published) {
   const cells = new Map();
   const taken = new Set();
   const put = (id, cell) => { cells.set(id, cell); taken.add(cell); };
@@ -57,6 +93,10 @@ export function layout(comp, game, saved = {}, learned = LEARNED) {
     if (Number.isInteger(cell) && cell >= 0 && cell < COLUMNS * ROWS && !taken.has(cell)) {
       put(unit.id, cell);
     }
+  }
+  for (const [id, choices] of publishedSpots(comp, game, boards)) {
+    const cell = choices.find((c) => !taken.has(c));
+    if (!cells.has(id) && cell !== undefined) put(id, cell);
   }
   // The carry first, so it gets the corner.
   const order = [...comp.units].sort((a, b) => (b.id === comp.carry) - (a.id === comp.carry));

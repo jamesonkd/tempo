@@ -1,5 +1,7 @@
+import datetime
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -44,6 +46,26 @@ class BoardsTest(unittest.TestCase):
         self.assertTrue(boards.problems(good[:4]))
         good[0]["units"][1]["hex"] = good[0]["units"][0]["hex"]
         self.assertEqual(boards.problems(good), ["c0: two units on one hex"])
+
+    def test_meta_comp_counts_hexes_from_the_front(self):
+        positions = [{"cell": "cell_2", "count": 3}, {"cell": "cell_22", "count": 9}]
+        comp = boards.meta_comp("DA_A, DA_B", {"units": {"DA_A": {"positions": positions}}})
+        self.assertEqual(comp["units"], ["DA_A", "DA_B"])
+        # their cell 22 is the left end of the front row (hex 0), cell 2 is in the back row
+        self.assertEqual(comp["spots"]["DA_A"], [9, 0, 22])
+
+    def test_refresh_keeps_what_it_cannot_read_and_waits_a_day(self):
+        def broken():
+            raise ValueError("gone")
+
+        start = datetime.datetime(2026, 12, 14, tzinfo=datetime.timezone.utc)
+        later = start + datetime.timedelta(hours=21)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "boards.json"
+            self.assertEqual(boards.refresh(path, start, {"academy": lambda: [1]}), [])
+            self.assertEqual(boards.refresh(path, start, {"academy": broken}), [])
+            self.assertEqual(boards.refresh(path, later, {"academy": broken}), ["academy: gone"])
+            self.assertEqual(json.loads(path.read_text())["academy"], [1])
 
 
 if __name__ == "__main__":
