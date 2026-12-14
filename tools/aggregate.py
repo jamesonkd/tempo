@@ -144,22 +144,23 @@ def cluster(boards):
         cores = list(dict.fromkeys(core_units(g) for g in groups))
         groups = merge_versions(cores, assign(boards, cores))
     parts = [part for g in groups for part in split_by_trait(g)]
-    return fold_repeats(parts)
+    return fold_versions(fold_repeats(parts))
 
 
 def fold_repeats(parts):
-    """Stop the split by trait listing one comp twice.
+    """Stop one comp being listed twice.
 
-    Parts running the very same champions are one comp. A smaller part running all but one of a
-    bigger part's champions is that comp left unfinished: listed, it reads as a second, weak
-    comp, and counted into the bigger one it would hide how the finished comp does.
+    Parts running the very same champions are one comp. A smaller part one champion short of a
+    bigger part, or one champion over it, is that comp left unfinished or taken further: listed
+    apart, it reads as a second, much weaker or much stronger comp. Its boards still count in
+    the comp's placements (see summarize).
     """
     kept = {}  # core champions: boards, biggest first
     for part in sorted(parts, key=len, reverse=True):
         core = core_units(part)
         if core in kept:
             kept[core] = kept[core] + part
-        elif not any(core < other and len(other - core) == 1 for other in kept):
+        elif not any((core < other or other < core) and len(core ^ other) == 1 for other in kept):
             kept[core] = part
     return list(kept.values())
 
@@ -434,7 +435,33 @@ def pick_carry(core, boards):
     return max(sorted(core), key=lambda u: any_items[u], default=None)
 
 
-def describe_comp(boards, colors=None):
+def fold_versions(parts):
+    """Drop a part that is a more played comp with champions swapped or added.
+
+    With the same carry and all but one of the smaller lineup in common it is the same comp,
+    mostly as played by those who lived long enough to add more. Listed apart it looked far
+    stronger than the comp really is. Its boards still count in that comp's placements.
+    """
+    kept = []  # (core, carry, part), most played first
+    for part in sorted(parts, key=len, reverse=True):
+        core = core_units(part)
+        carry = pick_carry(core, part)
+        if not any(carry == lead and len(core & other) >= min(len(core), len(other)) - VERSION_SPARE
+                   for other, lead, _ in kept):
+            kept.append((core, carry, part))
+    return [part for _, _, part in kept]
+
+
+def describe_comps(boards, colors=None):
+    """Each comp is described by the boards that finished it, and placed by every board closest
+    to it, finished or not: counting only finished boards made comps look far too good."""
+    parts = cluster(boards)
+    similar = assign(boards, [core_units(part) for part in parts])
+    return [describe_comp(part, colors, every or part) for part, every in zip(parts, similar)]
+
+
+def describe_comp(boards, colors=None, every=None):
+    """`boards` finished the comp; `every` is all the boards its placements come from."""
     core = core_units(boards)
     item_counts = collections.defaultdict(collections.Counter)
     traits = collections.Counter()
@@ -464,7 +491,8 @@ def describe_comp(boards, colors=None):
         "id": hashlib.sha1("|".join(sorted(core)).encode()).hexdigest()[:10],
         "carry": carry,
         "trait": max(sorted(traits), key=traits.get, default=None),
-        **placement_stats([b["placement"] for b in boards]),
+        **placement_stats([b["placement"] for b in (every or boards)]),
+        "finished": placement_stats([b["placement"] for b in boards]),
         "levels": {str(level): count for level, count in sorted(levels.items())},
         "emblems": comp_emblems(boards),
         "traits": comp_traits(boards, colors),
@@ -521,7 +549,7 @@ def summarize(matches):
         "matches": len(matches),
         "boards": len(boards),
         "early": len(matches) < EARLY_MATCHES,
-        "comps": sorted(give_own_ids([describe_comp(g, colors) for g in cluster(boards)]),
+        "comps": sorted(give_own_ids(describe_comps(boards, colors)),
                         key=lambda c: c["average"]),
         "units": tier_list(boards, units_of),
         "items": tier_list(boards, lambda b: {i for u in b["units"] for i in held_items(u)}),

@@ -92,9 +92,51 @@ class RepeatTests(unittest.TestCase):
     def test_a_smaller_part_one_champion_short_is_left_out(self):
         self.assertEqual(self.sizes(self.part("ABCD", 50), self.part("ABC", 30)), [50])
 
-    def test_a_bigger_or_two_short_part_stays_its_own_comp(self):
-        self.assertEqual(self.sizes(self.part("ABCD", 30), self.part("ABC", 50)), [50, 30])
+    def test_a_smaller_part_one_champion_over_is_left_out(self):
+        self.assertEqual(self.sizes(self.part("ABCD", 30), self.part("ABC", 50)), [50])
+
+    def test_a_two_short_part_stays_its_own_comp(self):
         self.assertEqual(self.sizes(self.part("ABCD", 50), self.part("AB", 30)), [50, 30])
+
+
+class AverageTests(unittest.TestCase):
+    def boards(self, units, count, placement, trait_tier=2):
+        return [{"placement": placement, "level": len(units),
+                 "traits": [{"id": "T", "tier": trait_tier, "count": 4, "total": 3}],
+                 "units": [{"id": u, "items": [], "stars": 1} for u in units]}] * count
+
+    def test_boards_that_missed_the_trait_count_in_the_average(self):
+        boards = self.boards("ABCDEFGH", 60, 2) + self.boards("ABCDEFG", 15, 7, trait_tier=1)
+        comp, = aggregate.describe_comps(boards)
+        self.assertEqual((comp["boards"], comp["average"]), (75, 3.0))
+        self.assertEqual((comp["finished"]["boards"], comp["finished"]["average"]), (60, 2))
+        self.assertEqual(len(comp["units"]), 8)
+
+    def test_unrelated_boards_do_not_count(self):
+        boards = self.boards("ABCDEFGH", 60, 2) + self.boards("STUVWXYZ", 10, 8)
+        comp, = aggregate.describe_comps(boards)
+        self.assertEqual(comp["boards"], 60)
+
+
+class LateVersionTests(unittest.TestCase):
+    def part(self, units, count, carry="A"):
+        held = ["DA_InfinityEdge", "DA_LastWhisper"]
+        return [{"placement": 3, "level": len(units), "traits": [],
+                 "units": [{"id": u, "items": held if u == carry else [], "stars": 2}
+                           for u in units]}] * count
+
+    def sizes(self, *parts):
+        return [len(p) for p in aggregate.fold_versions(list(parts))]
+
+    def test_a_late_version_with_more_champions_is_not_listed_apart(self):
+        self.assertEqual(self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30)), [90])
+
+    def test_a_different_carry_stays_its_own_comp(self):
+        self.assertEqual(
+            self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30, "B")), [90, 30])
+
+    def test_two_champions_of_its_own_stays_its_own_comp(self):
+        self.assertEqual(self.sizes(self.part("ABCDEF", 90), self.part("ABCDXY", 30)), [90, 30])
 
 
 class CarryTests(unittest.TestCase):
