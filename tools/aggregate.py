@@ -144,7 +144,7 @@ def cluster(boards):
         cores = list(dict.fromkeys(core_units(g) for g in groups))
         groups = merge_versions(cores, assign(boards, cores))
     parts = [part for g in groups for part in split_by_trait(g)]
-    return fold_repeats(parts)
+    return fold_versions(fold_repeats(parts))
 
 
 def fold_repeats(parts):
@@ -433,6 +433,23 @@ def pick_carry(core, boards):
     if best is not None and damage[best] >= CARRY_SHARE * len(boards):
         return best
     return max(sorted(core), key=lambda u: any_items[u], default=None)
+
+
+def fold_versions(parts):
+    """Drop a part that is a more played comp with champions swapped or added.
+
+    With the same carry and all but one of the smaller lineup in common it is the same comp,
+    mostly as played by those who lived long enough to add more. Listed apart it looked far
+    stronger than the comp really is. Its boards still count in that comp's placements.
+    """
+    kept = []  # (core, carry, part), most played first
+    for part in sorted(parts, key=len, reverse=True):
+        core = core_units(part)
+        carry = pick_carry(core, part)
+        if not any(carry == lead and len(core & other) >= min(len(core), len(other)) - VERSION_SPARE
+                   for other, lead, _ in kept):
+            kept.append((core, carry, part))
+    return [part for _, _, part in kept]
 
 
 def describe_comps(boards, colors=None):

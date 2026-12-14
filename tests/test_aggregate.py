@@ -118,6 +118,27 @@ class AverageTests(unittest.TestCase):
         self.assertEqual(comp["boards"], 60)
 
 
+class LateVersionTests(unittest.TestCase):
+    def part(self, units, count, carry="A"):
+        held = ["DA_InfinityEdge", "DA_LastWhisper"]
+        return [{"placement": 3, "level": len(units), "traits": [],
+                 "units": [{"id": u, "items": held if u == carry else [], "stars": 2}
+                           for u in units]}] * count
+
+    def sizes(self, *parts):
+        return [len(p) for p in aggregate.fold_versions(list(parts))]
+
+    def test_a_late_version_with_more_champions_is_not_listed_apart(self):
+        self.assertEqual(self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30)), [90])
+
+    def test_a_different_carry_stays_its_own_comp(self):
+        self.assertEqual(
+            self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30, "B")), [90, 30])
+
+    def test_two_champions_of_its_own_stays_its_own_comp(self):
+        self.assertEqual(self.sizes(self.part("ABCDEF", 90), self.part("ABCDXY", 30)), [90, 30])
+
+
 class CarryTests(unittest.TestCase):
     def boards(self, count, **items):
         units = [{"id": u, "items": items.get(u, []), "stars": 2} for u in "ABC"]
