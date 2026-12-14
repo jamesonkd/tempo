@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import aggregate
+import boards
 import gamedata
 import lp
 import mygames
@@ -414,6 +415,18 @@ def build(home, cache, output, build_gamedata):
         log(f"::warning::Game data not updated: {error}")
 
 
+def update_boards(output, problem=ROOT / "data" / "boards-problem.txt", refresh=boards.refresh):
+    """Where champions stand, from other sites. The workflow opens an issue if this leaves a
+    problem file."""
+    failed = refresh(output / "boards.json")
+    for reason in failed:
+        log(f"::warning::Boards not updated, {reason}")
+    problem.unlink(missing_ok=True)
+    if failed:
+        problem.parent.mkdir(parents=True, exist_ok=True)
+        problem.write_text("\n".join(failed), encoding="utf-8")
+
+
 def fill_traits(game, stats):
     """Early in a set the game data lists no champion traits or trait levels. Take them from the
     games until it does."""
@@ -432,7 +445,7 @@ def stamp_now():
 
 
 def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=gamedata.build,
-        players_cache=None, stage="all"):
+        players_cache=None, stage="all", read_boards=None):
     """stage "fetch" only collects matches and "build" only turns them into stats, so the
     workflow can save the matches in between: building can outlast the job's time limit."""
     error_text = None
@@ -443,6 +456,8 @@ def run(env, minutes, riot=None, cache=CACHE, output=OUTPUT, build_gamedata=game
                 return 0  # the build writes the status
         home = getattr(riot, "region", None) if riot is not None else next(iter(regions_of(env)), None)
         build(home, cache, output, build_gamedata)
+        if read_boards:
+            read_boards(output)
     except RiotError as error:
         error_text = str(error)
         log(f"Collection failed: {error_text}")
@@ -456,7 +471,8 @@ def main():
     parser.add_argument("--minutes", type=float, default=40, help="time budget for fetching")
     parser.add_argument("--stage", choices=("all", "fetch", "build"), default="all")
     arguments = parser.parse_args()
-    return run(os.environ, arguments.minutes, players_cache=PLAYERS, stage=arguments.stage)
+    return run(os.environ, arguments.minutes, players_cache=PLAYERS, stage=arguments.stage,
+               read_boards=update_boards)
 
 
 if __name__ == "__main__":

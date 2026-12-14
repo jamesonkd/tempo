@@ -751,6 +751,11 @@ body[data-welcome] header { display: none; }
 .google:hover { transform: translateY(-2px); box-shadow: 0 12px 38px rgba(220, 188, 122, .6), 0 0 0 1px #fff; }
 .google svg { width: 24px; height: 24px; }
 .welcome .small { max-width: 38ch; }
+/* Deliberately easy to miss. */
+.guest-link { min-height: 0; padding: 2px 8px; background: none; border: 0; box-shadow: none; color: var(--text); font-size: 11px; opacity: .3; }
+.guest-link:hover, .guest-link:focus-visible { opacity: .8; transform: none; box-shadow: none; background: none; }
+/* My games needs an account. */
+body[data-guest] #nav a[href="#/me"] { display: none; }
 .hx { transition: filter .2s; }
 .hx:not(.center):hover { filter: brightness(1.35); }
 @media (prefers-reduced-motion: no-preference) {

@@ -3,7 +3,7 @@
 import { buildsPage } from "./builds.js";
 import { clearCache, load, previousPatch, when } from "./data.js";
 import { compList, guidePage, skeleton, tierPage } from "./views.js";
-import { compPage } from "./comp.js";
+import { compPage, useBoards } from "./comp.js";
 import { minePage } from "./mine.js";
 import { playPage } from "./play.js";
 
@@ -68,9 +68,10 @@ async function render() {
     if (!stale() && page !== "play" && page !== "guide") view.replaceChildren(...skeleton(page));
   }, 150);
   try {
-    const [index, status, game] = await Promise.all(
-      ["index.json", "status.json", "gamedata.json"].map(load));
+    const [index, status, game, boards] = await Promise.all(
+      ["index.json", "status.json", "gamedata.json", "boards.json"].map(load));
     if (stale()) return;
+    useBoards(boards);
 
     const warning = $("stats-warning");
     warning.hidden = status?.ok !== false;
