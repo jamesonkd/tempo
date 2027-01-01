@@ -18,6 +18,7 @@ HEX_CHOICES = 6    # how many of a champion's favourite hexes are kept
 REFRESH_AFTER = datetime.timedelta(hours=20)
 HEXES = 28         # hex 0 is the left end of the front row, 27 the right end of the back row
 MIN_BOARDS = 20    # fewer than this means the page was not read properly
+FORMAT = 2         # raise when what is saved changes, so it is read again at once
 RETIRED = 1000     # comps taken off their list keep a display number above this
 
 SCRIPT = re.compile(
@@ -34,7 +35,8 @@ def fetch_page():
 def parse(page):
     """The comps their tier list shows, each with the hex of every unit on its finished board.
 
-    Units are champions or placeable objects. A unit without a hex is left out."""
+    Units are champions or placeable objects. A unit without a hex is left out. `augments` are the
+    ones they recommend for the comp; `main` is set when the comp is built around one augment."""
     found = SCRIPT.search(page)
     if not found:
         raise ValueError("the page no longer carries the comp data")
@@ -45,7 +47,10 @@ def parse(page):
         units = [{"id": u["apiName"], "hex": u["boardIndex"], "items": u.get("items") or []}
                  for u in guide.get("finalComp") or []
                  if u.get("boardIndex") is not None]
-        boards.append({"slug": guide["compSlug"], "title": guide.get("title"),
+        main = (guide.get("mainAugment") or {}).get("apiName")
+        augments = [a["apiName"] for a in guide.get("augments") or [] if not a.get("disabled")]
+        boards.append({"main": main, "augments": list(dict.fromkeys(filter(None, [main, *augments]))),
+                       "slug": guide["compSlug"], "title": guide.get("title"),
                        "carry": (guide.get("mainChampion") or {}).get("apiName"),
                        "updated": guide.get("updated"), "units": units})
     return boards
@@ -103,7 +108,8 @@ def read_academy():
     found = problems(boards)
     if found:
         raise ValueError("; ".join(found[:3]))
-    return [{"carry": b["carry"], "units": {u["id"]: u["hex"] for u in b["units"]}} for b in boards]
+    return [{"carry": b["carry"], "units": {u["id"]: u["hex"] for u in b["units"]},
+             "augments": b["augments"], "main": b["main"]} for b in boards]
 
 
 def read_meta():
@@ -122,7 +128,7 @@ def refresh(path, now=None, readers=None):
     except (OSError, ValueError):
         saved = {}
     tried = saved.get("tried")
-    if tried and now - datetime.datetime.fromisoformat(tried) < REFRESH_AFTER:
+    if tried and saved.get("format") == FORMAT and now - datetime.datetime.fromisoformat(tried) < REFRESH_AFTER:
         return []
     failed = []
     for name, read in (readers or {"academy": read_academy, "meta": read_meta}).items():
@@ -130,6 +136,7 @@ def refresh(path, now=None, readers=None):
             saved[name] = read()
         except (OSError, ValueError, KeyError, TypeError) as error:
             failed.append(f"{name}: {error}")
+    saved["format"] = FORMAT
     saved["tried"] = now.isoformat(timespec="seconds")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(saved, separators=(",", ":")), encoding="utf-8")

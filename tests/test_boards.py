@@ -31,6 +31,13 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual([(u["id"], u["hex"]) for u in board["units"]],
                          [("DA_Taric19", 1), ("DA_Vayne19", 27)])
 
+    def test_reads_augments_with_the_main_one_first_and_without_disabled_ones(self):
+        names = [{"apiName": "DA_X"}, {"apiName": "DA_Hero"}, {"apiName": "DA_Off", "disabled": True}]
+        plain, hero = boards.parse(page([
+            guide("a"), guide("b", augments=names, mainAugment={"apiName": "DA_Hero"})]))
+        self.assertEqual((plain["augments"], plain["main"]), ([], None))
+        self.assertEqual((hero["augments"], hero["main"]), (["DA_Hero", "DA_X"], "DA_Hero"))
+
     def test_skips_private_and_retired_comps(self):
         found = boards.parse(page([guide("a"), guide("b", isPublic=False),
                                    guide("c", displayIndex=1001)]))
@@ -66,6 +73,14 @@ class BoardsTest(unittest.TestCase):
             self.assertEqual(boards.refresh(path, start, {"academy": broken}), [])
             self.assertEqual(boards.refresh(path, later, {"academy": broken}), ["academy: gone"])
             self.assertEqual(json.loads(path.read_text())["academy"], [1])
+
+    def test_boards_saved_in_an_older_format_are_read_again_at_once(self):
+        now = datetime.datetime(2026, 12, 14, tzinfo=datetime.timezone.utc)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "boards.json"
+            path.write_text(json.dumps({"academy": [1], "tried": now.isoformat()}))
+            boards.refresh(path, now, {"academy": lambda: [2]})
+            self.assertEqual(json.loads(path.read_text())["academy"], [2])
 
 
 if __name__ == "__main__":

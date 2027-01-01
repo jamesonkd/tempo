@@ -1,5 +1,5 @@
-// Augment suggestions, by what each augment's text mentions. These are rules of thumb: no
-// results are involved, and none are shown (Riot's TFT policy).
+// Augment suggestions: the ones another site's guide recommends for the comp, or, without a guide,
+// those whose text fits it. No results are involved, and none are shown (Riot's TFT policy).
 import { nameIn, plainText } from "./data.js";
 import { TIERS, tierOf } from "./tiers.js";
 
@@ -8,6 +8,10 @@ export const WANTS_EMBLEM = 0.4;
 
 export const wantedEmblem = (comp) =>
   comp.emblems?.find((e) => e.share >= WANTS_EMBLEM) ?? null;
+
+// Augments Riot has switched off but still lists. Star Power: off since 19.2, a rework is planned
+// for 19.3.
+const DISABLED = new Set(["DA_KDA19_StarPower"]);
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -73,6 +77,7 @@ export function rankAugments(comp, game, style) {
   };
 
   return Object.entries(game.augments)
+    .filter(([id]) => !DISABLED.has(id))
     .map(([id, augment]) => ({ id, found: score(id, augment) }))
     .filter((row) => row.found)
     .map(({ id, found: [points, reason] }) => ({ id, points, reason }))
@@ -99,4 +104,17 @@ export async function suggestByTier(comp, game, style, count = 3, readTier = tie
     });
   }
   return picks;
+}
+
+// A guide's own augments by tier, in the guide's order. A tier the guide has nothing for is filled
+// with suggestions, and so is everything if the guide names no augment we know.
+export async function augmentsFor(comp, game, style, guided = [], readTier = tierOf) {
+  const known = guided.filter((id) => game.augments[id] && !DISABLED.has(id));
+  const tiers = await Promise.all(known.map((id) => readTier(game.augments[id].icon)));
+  const own = Object.fromEntries(TIERS.map((t) => [t, known.filter((_, i) => tiers[i] === t)
+    .map((id) => ({ id, reason: "Recommended for this comp" }))]));
+  const picked = TIERS.some((t) => own[t].length);
+  if (TIERS.every((t) => own[t].length)) return { picks: own, picked };
+  const suggested = await suggestByTier(comp, game, style, 3, readTier);
+  return { picks: Object.fromEntries(TIERS.map((t) => [t, own[t].length ? own[t] : suggested[t]])), picked };
 }

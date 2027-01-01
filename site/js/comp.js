@@ -1,5 +1,5 @@
 // One comp: its board, how to play it, items, and the guide we write ourselves.
-import { suggestByTier, wantedEmblem } from "./augments.js";
+import { augmentsFor, wantedEmblem } from "./augments.js";
 import {
   STYLES, compLabels, costOf, itemsFor, matchingComp, nameIn, percent, playstyle, rerollTargets,
 } from "./data.js";
@@ -52,26 +52,43 @@ export const useBoards = (boards) => { published = boards; };
 
 const SAME_COMP = 0.6;  // how many of the champions two boards must share
 
+const isChampion = (game) => (id) => !game?.champions || id in game.champions;
+
+// The board sharing most champions with the comp, if it shares at least `least` of them.
+function closest(comp, game, list, champions, least = SAME_COMP) {
+  const mine = comp.units.map((u) => u.id).filter(isChampion(game));
+  return list
+    .map((board) => {
+      const theirs = champions(board).filter(isChampion(game));
+      const shared = mine.filter((id) => theirs.includes(id)).length;
+      return [shared / Math.max(mine.length, theirs.length), board];
+    })
+    .filter(([share]) => share >= least)
+    .sort((a, b) => b[0] - a[0])[0]?.[1];
+}
+
+// The augments TFT Academy recommends for this comp. Their guide can name another champion as
+// the carry (Ionic Spark around Gwen or Jinx), so nearly the same lineup also counts, unless the
+// guide is built around one augment.
+const SAME_LINEUP = 0.85;
+export function publishedAugments(comp, game, boards = published) {
+  const guides = (boards?.academy ?? []).filter((b) => b.augments?.length);
+  const units = (b) => Object.keys(b.units);
+  const found = closest(comp, game, guides.filter((b) => b.carry === comp.carry), units)
+    ?? closest(comp, game, guides.filter((b) => !b.main), units, SAME_LINEUP);
+  return found?.augments ?? [];
+}
+
 // The other sites' board for this comp, as unit ID to the hexes to try, best first. TFT Academy's,
 // picked by a person, when they have the comp. MetaTFT's players place everyone else: the whole
 // comp when TFT Academy lacks it, or the champions their board leaves out.
 export function publishedSpots(comp, game, boards = published) {
-  const champion = (id) => !game?.champions || id in game.champions;
-  const mine = comp.units.map((u) => u.id).filter(champion);
-  const closest = (list, champions) => list
-    .map((board) => {
-      const theirs = champions(board).filter(champion);
-      const shared = mine.filter((id) => theirs.includes(id)).length;
-      return [shared / Math.max(mine.length, theirs.length), board];
-    })
-    .filter(([share]) => share >= SAME_COMP)
-    .sort((a, b) => b[0] - a[0])[0]?.[1];
-
-  const picked = closest((boards?.academy ?? []).filter((b) => b.carry === comp.carry),
+  const mine = comp.units.map((u) => u.id).filter(isChampion(game));
+  const picked = closest(comp, game, (boards?.academy ?? []).filter((b) => b.carry === comp.carry),
     (b) => Object.keys(b.units));
   const spots = new Map(mine.filter((id) => id in (picked?.units ?? {}))
     .map((id) => [id, [picked.units[id]]]));
-  const played = closest((boards?.meta ?? []).filter((b) => b.units.includes(comp.carry)),
+  const played = closest(comp, game, (boards?.meta ?? []).filter((b) => b.units.includes(comp.carry)),
     (b) => b.units);
   // Most placements first, so a shared favourite hex goes to the champion seen on it most.
   for (const id of mine.filter((i) => !spots.has(i) && played?.spots[i])
@@ -299,7 +316,7 @@ export function augmentPanel(comp, game, style, written) {
   const status = el("p", { className: "muted small",
     textContent: game?.augments ? "" : "Suggestions appear after the next collector run." });
   if (game?.augments) {
-    suggestByTier(comp, game, style).then((picks) => {
+    augmentsFor(comp, game, style, publishedAugments(comp, game)).then(({ picks, picked }) => {
       const filled = TIERS.filter((tier) => picks[tier].length);
       body.replaceChildren(...filled.map((tier) => el("div", {},
         el("h4", { className: `augment-tier ${tier}`,
@@ -313,7 +330,8 @@ export function augmentPanel(comp, game, style, written) {
           return row;
         })))));
       status.textContent = filled.length
-        ? "The top one is the first choice. Picked from what each augment says, not from results."
+        ? picked ? "Picked for this comp, not worked out from results."
+          : "The top one is the first choice. Picked from what each augment says, not from results."
         : "Couldn't read the augment pictures. Try reloading.";
     });
   }
