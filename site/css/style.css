@@ -784,3 +784,17 @@ body:has(.burst) :is(#nav, #site) { animation: rise .7s .12s backwards; }
 .items-top .card { padding: 10px 12px; margin: 0; }
 .items-top .item-line { font-size: 13px; }
 .items-top .item-line small { font-size: 11px; }
+
+/* Comps built around one augment: under the comp list, and a page for each. */
+.count-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.augment-comps { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; scroll-margin-top: 16px; }
+.augment-comps > p { margin: 0; }
+.comp.augment-comp { grid-template-columns: 88px 1fr; }
+.art .tile.medium { --size: 46px; position: relative; box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+.needs-augment { display: flex; gap: 14px; align-items: center; }
+.needs-augment .tile { --size: 46px; flex: none; }
+.needs-augment p { margin: 4px 0 0; }
+@media (max-width: 700px) {
+  .comp.augment-comp { grid-template-columns: 52px 1fr; }
+  .art .tile.medium { --size: 36px; }
+}

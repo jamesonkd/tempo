@@ -101,6 +101,7 @@ export function usualItems(id, stats, covered = new Set()) {
 // together. The comp's own most used items say which set to take; a set nobody built, such as
 // three popular items that could not be held at once, is never suggested.
 export function itemsFor(unit, stats, comp = null) {
+  if (unit.held) return { items: unit.held, from: "", real: true };  // a guide says what it holds
   // Inside a comp, items are chosen carry first so no effect is covered twice.
   if (comp) {
     const chosen = compItems(comp, stats).get(unit.id);

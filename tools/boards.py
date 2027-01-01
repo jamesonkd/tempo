@@ -18,7 +18,7 @@ HEX_CHOICES = 6    # how many of a champion's favourite hexes are kept
 REFRESH_AFTER = datetime.timedelta(hours=20)
 HEXES = 28         # hex 0 is the left end of the front row, 27 the right end of the back row
 MIN_BOARDS = 20    # fewer than this means the page was not read properly
-FORMAT = 2         # raise when what is saved changes, so it is read again at once
+FORMAT = 3         # raise when what is saved changes, so it is read again at once
 RETIRED = 1000     # comps taken off their list keep a display number above this
 
 SCRIPT = re.compile(
@@ -44,7 +44,8 @@ def parse(page):
     for guide in json.loads(json.loads(found.group(1))["body"])["guides"]:
         if not guide.get("isPublic") or (guide.get("displayIndex") or 0) > RETIRED:
             continue
-        units = [{"id": u["apiName"], "hex": u["boardIndex"], "items": u.get("items") or []}
+        units = [{"id": u["apiName"], "hex": u["boardIndex"], "items": u.get("items") or [],
+                  "stars": u.get("stars") or 1}
                  for u in guide.get("finalComp") or []
                  if u.get("boardIndex") is not None]
         main = (guide.get("mainAugment") or {}).get("apiName")
@@ -103,13 +104,24 @@ def fetch_meta(get=get_json, pause=0.5):
     return comps
 
 
+def saved_board(board):
+    """What the site needs of a comp. One built around an augment is shown as a comp of its own,
+    as no match data could tell us about it, so it also keeps its items and stars."""
+    units = board["units"]
+    saved = {"carry": board["carry"], "units": {u["id"]: u["hex"] for u in units},
+             "augments": board["augments"], "main": board["main"]}
+    if board["main"]:
+        saved.update(slug=board["slug"], held={u["id"]: u["items"] for u in units if u["items"]},
+                     three=[u["id"] for u in units if u["stars"] >= 3])
+    return saved
+
+
 def read_academy():
     boards = parse(fetch_page())
     found = problems(boards)
     if found:
         raise ValueError("; ".join(found[:3]))
-    return [{"carry": b["carry"], "units": {u["id"]: u["hex"] for u in b["units"]},
-             "augments": b["augments"], "main": b["main"]} for b in boards]
+    return [saved_board(b) for b in boards]
 
 
 def read_meta():

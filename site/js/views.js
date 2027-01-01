@@ -165,6 +165,7 @@ export function synergyBadge(game, t, { label = true } = {}) {
 
 // Up to three units that are usually built: the carry first, then the most consistent.
 export function builtUnits(comp) {
+  if (comp.guide) return comp.units.filter((u) => u.held.length);
   const rate = (u) => u.topItems[0].boards / u.highBoards;
   return comp.units
     .filter((u) => u.topItems?.length && rate(u) >= 0.25)
@@ -252,7 +253,8 @@ function compRow({ comp, letter, label, needs = [], uses = [], stats, before, ga
 
 const PAGE = 15;
 
-export function compList({ stats, before, game, base }) {
+// `after` is a section to put below the list, with a button at the top that leads to it.
+export function compList({ stats, before, game, base, after = null }) {
   if (!stats.comps.length) return [note("Not enough games yet to group comps.")];
   const labels = compLabels(stats.comps, game);
   // Tiers come from average placement, whatever the list is sorted by. Comps with only a few
@@ -477,10 +479,13 @@ export function compList({ stats, before, game, base }) {
     el("div", { className: "list-head" }, el("h1", { textContent: "Best comps" }), bar),
     panel,
     chips,
-    count,
+    after ? el("div", { className: "count-line" }, count,
+      el("button", { type: "button", className: "quiet", textContent: "Augment comps ↓",
+        onclick: () => after.scrollIntoView({ block: "start", behavior: "smooth" }) })) : count,
     list,
     pager,
-  ];
+    after,
+  ].filter(Boolean);
 }
 
 const TIER_TABS = [["units", "Units", "champions"], ["items", "Items", "items"], ["traits", "Traits", "traits"]];
