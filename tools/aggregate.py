@@ -9,6 +9,7 @@ import hashlib
 SIMILARITY = 0.6     # Jaccard overlap of unit sets for two boards to be the same comp
 CORE_SHARE = 0.5     # a unit is core if at least this share of a comp's boards run it
 VERSION_SPARE = 1    # champions the smaller of two cores may have of its own and still be one comp
+SWAP_SPARE = 2       # the same, when both also share their carry and headline trait
 REFINE_ROUNDS = 2    # times the cores are worked out again from the boards they gathered
 MIN_COMP_BOARDS = 20
 BOARDS_PER_COMP_BOARD = 20000  # with very many boards, a comp needs more of them than that
@@ -144,8 +145,14 @@ def merge_versions(cores, groups, fewest=MIN_COMP_BOARDS):
 
 
 def cluster(boards):
+    """The boards that finished each comp."""
+    return [versions[0] for versions in families(boards)]
+
+
+def families(boards):
     """Group boards into comps: find the common lineups, then let each comp's core units gather
-    its boards, merging versions of the same comp, a few times over."""
+    its boards, merging versions of the same comp, a few times over. Each comp is a list of its
+    versions, the most played first."""
     fewest = smallest_comp(boards)
     groups = sorted((g for g in leaders(boards) if len(g) >= fewest), key=len, reverse=True)
     for _ in range(REFINE_ROUNDS + 1):
@@ -443,29 +450,46 @@ def pick_carry(core, boards):
     return max(sorted(core), key=lambda u: any_items[u], default=None)
 
 
-def fold_versions(parts):
-    """Drop a part that is a more played comp with champions swapped or added.
+def same_comp(one, other):
+    """Whether two (core, carry, trait) are versions of one comp: the same carry, and nearly the
+    same champions. Two may be swapped if the headline trait is also the same."""
+    if one[1] != other[1]:
+        return False
+    shared, smaller = len(one[0] & other[0]), min(len(one[0]), len(other[0]))
+    return shared >= smaller - VERSION_SPARE or (
+        one[2] == other[2] and shared >= max(smaller - SWAP_SPARE, SIMILARITY * smaller))
 
-    With the same carry and all but one of the smaller lineup in common it is the same comp,
-    mostly as played by those who lived long enough to add more. Listed apart it looked far
-    stronger than the comp really is. Its boards still count in that comp's placements.
+
+def fold_versions(parts):
+    """Gather the versions of each comp, the most played first.
+
+    A version with champions swapped or added is mostly the comp as played by those who lived
+    long enough to change it. Listed apart it looked far stronger than the comp really is.
     """
-    kept = []  # (core, carry, part), most played first
+    kept = []  # ((core, carry, trait), versions), most played first
     for part in sorted(parts, key=len, reverse=True):
         core = core_units(part)
-        carry = pick_carry(core, part)
-        if not any(carry == lead and len(core & other) >= min(len(core), len(other)) - VERSION_SPARE
-                   for other, lead, _ in kept):
-            kept.append((core, carry, part))
-    return [part for _, _, part in kept]
+        about = core, pick_carry(core, part), headline_trait(part)
+        home = next((versions for other, versions in kept if same_comp(about, other)), None)
+        if home is None:
+            kept.append((about, [part]))
+        else:
+            home.append(part)
+    return [versions for _, versions in kept]
 
 
 def describe_comps(boards, colors=None):
-    """Each comp is described by the boards that finished it, and placed by every board closest
-    to it, finished or not: counting only finished boards made comps look far too good."""
-    parts = cluster(boards)
-    similar = assign(boards, [core_units(part) for part in parts])
-    return [describe_comp(part, colors, every or part) for part, every in zip(parts, similar)]
+    """Each comp is described by the boards that finished its most played version, and placed by
+    every board closest to any of its versions, finished or not: counting only finished boards
+    made comps look far too good."""
+    comps = families(boards)
+    cores = [core_units(part) for versions in comps for part in versions]
+    similar = iter(assign(boards, cores))
+    rows = []
+    for versions in comps:
+        every = [board for _ in versions for board in next(similar)]
+        rows.append(describe_comp(versions[0], colors, every or versions[0]))
+    return rows
 
 
 def describe_comp(boards, colors=None, every=None):

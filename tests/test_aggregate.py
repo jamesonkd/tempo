@@ -119,24 +119,38 @@ class AverageTests(unittest.TestCase):
 
 
 class LateVersionTests(unittest.TestCase):
-    def part(self, units, count, carry="A"):
+    def part(self, units, count, carry="A", trait="T", placement=3):
         held = ["DA_InfinityEdge", "DA_LastWhisper"]
-        return [{"placement": 3, "level": len(units), "traits": [],
+        return [{"placement": placement, "level": len(units),
+                 "traits": [{"id": trait, "tier": 1, "count": 3, "total": 1}],
                  "units": [{"id": u, "items": held if u == carry else [], "stars": 2}
                            for u in units]}] * count
 
     def sizes(self, *parts):
-        return [len(p) for p in aggregate.fold_versions(list(parts))]
+        return [[len(p) for p in versions] for versions in aggregate.fold_versions(list(parts))]
 
     def test_a_late_version_with_more_champions_is_not_listed_apart(self):
-        self.assertEqual(self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30)), [90])
-
-    def test_a_different_carry_stays_its_own_comp(self):
         self.assertEqual(
-            self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30, "B")), [90, 30])
+            self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30, trait="U")), [[90, 30]])
 
-    def test_two_champions_of_its_own_stays_its_own_comp(self):
-        self.assertEqual(self.sizes(self.part("ABCDEF", 90), self.part("ABCDXY", 30)), [90, 30])
+    def test_a_version_with_two_swapped_is_not_listed_apart(self):
+        self.assertEqual(self.sizes(self.part("ABCDEFGH", 90), self.part("ABCDEFXY", 30)), [[90, 30]])
+
+    def test_two_swapped_and_another_trait_is_its_own_comp(self):
+        self.assertEqual(
+            self.sizes(self.part("ABCDEFGH", 90), self.part("ABCDEFXY", 30, trait="U")), [[90], [30]])
+
+    def test_a_different_carry_or_three_swapped_is_its_own_comp(self):
+        self.assertEqual(
+            self.sizes(self.part("ABCDEFG", 90), self.part("ABCDEFXYZ", 30, "B")), [[90], [30]])
+        self.assertEqual(
+            self.sizes(self.part("ABCDEFGH", 90), self.part("ABCDEXYZ", 30)), [[90], [30]])
+
+    def test_every_version_counts_in_the_average_but_the_main_one_is_shown(self):
+        boards = self.part("ABCDEFGH", 90, placement=5) + self.part("ABCDEFXY", 30, placement=1)
+        comp, = aggregate.describe_comps(boards)
+        self.assertEqual((comp["boards"], comp["average"]), (120, 4.0))
+        self.assertEqual({u["id"] for u in comp["units"]}, set("ABCDEFGH"))
 
 
 class SmallestCompTests(unittest.TestCase):
