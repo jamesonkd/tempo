@@ -101,8 +101,9 @@ Best comps, comp pages, tier lists, item builds and the set guide read the publi
 
 - **Item builds and emblems:** worked out from final boards in our own matches, shown by champion
   and by item. Recommended items on comp pages leave out artifacts and radiant items.
-- **Augment suggestions:** three per tier, picked by what each augment's text mentions
-  (`site/js/augments.js`). The tier is read from the color of its picture (`site/js/tiers.js`). No
+- **Augment suggestions:** the ones TFT Academy's guide recommends for the comp, read along with the
+  boards (`tools/boards.py`). Without a guide, three per tier picked by what each augment's text
+  mentions (`site/js/augments.js`). The tier is read from the color of its picture (`site/js/tiers.js`). No
   augment results are calculated or shown.
 - **My games:** the collector saves each of our own recent games, and our rank, in Firestore
   (`tools/mygames.py`, `tools/lp.py`; private, never in this repository). The page shows match
