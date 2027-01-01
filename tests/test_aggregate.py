@@ -139,6 +139,12 @@ class LateVersionTests(unittest.TestCase):
         self.assertEqual(self.sizes(self.part("ABCDEF", 90), self.part("ABCDXY", 30)), [90, 30])
 
 
+class SmallestCompTests(unittest.TestCase):
+    def test_a_comp_needs_more_boards_only_when_there_are_very_many(self):
+        self.assertEqual(aggregate.smallest_comp(range(1000)), 20)
+        self.assertEqual(aggregate.smallest_comp(range(4_000_000)), 200)
+
+
 class CarryTests(unittest.TestCase):
     def boards(self, count, **items):
         units = [{"id": u, "items": items.get(u, []), "stars": 2} for u in "ABC"]

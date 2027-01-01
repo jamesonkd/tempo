@@ -246,9 +246,12 @@ def build_slices(records, home=None):
                 wanted = store.HIGH_TIERS if rank == HIGH_SLICE else (rank,)
                 chosen = [r for r in members if rank == "all" or r["rank"] in wanted]
                 if chosen:
-                    slices[patch, region, rank] = {**aggregate.summarize(chosen),
-                                                   "championTraits": champion_traits,
-                                                   "traitLevels": trait_levels}
+                    # With only Diamond+ games held, "all" is the same list: work it out once.
+                    same = rank == HIGH_SLICE and len(chosen) == len(members)
+                    slices[patch, region, rank] = slices[patch, region, "all"] if same else {
+                        **aggregate.summarize(chosen),
+                        "championTraits": champion_traits,
+                        "traitLevels": trait_levels}
     return set_number, slices
 
 

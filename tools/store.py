@@ -10,7 +10,7 @@ import re
 
 RANKED_QUEUE = 1100
 KEEP_PATCHES = 2
-MAX_MATCHES = 60000
+MAX_MATCHES = 500000
 # The ranks we care about most: asked about first, kept longest and shown together on the site.
 HIGH_TIERS = ("challenger", "grandmaster", "master", "diamond")
 # When the cache is full, Platinum games go first, then Emerald; anything else is kept longest.
@@ -125,11 +125,33 @@ def field_names(info):
     return "; ".join(f"{label} fields: {','.join(sorted(value))}" for label, value in parts.items())
 
 
+def sharing():
+    """Keep one copy of each champion and trait entry that many boards repeat.
+
+    Hundreds of thousands of matches held one copy per board need more memory than the
+    collector's machine has. Nothing changes an entry after it is read.
+    """
+    seen = {}
+
+    def share(found):
+        if "stars" in found:
+            key = (found["id"], found["stars"], *found["items"])
+        elif "tier" in found:
+            key = tuple(found.values())
+        else:
+            return found
+        return seen.setdefault(key, found)
+
+    return share
+
+
 def load(path):
     if not path.exists():
         return {}
     with gzip.open(path, "rt", encoding="utf-8") as file:
-        return {record["id"]: record for record in map(json.loads, file)}
+        share = sharing()
+        return {record["id"]: record
+                for record in (json.loads(line, object_hook=share) for line in file)}
 
 
 # Players worth asking about again, found as opponents in games already collected. The IDs are

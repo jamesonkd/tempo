@@ -11,6 +11,7 @@ CORE_SHARE = 0.5     # a unit is core if at least this share of a comp's boards 
 VERSION_SPARE = 1    # champions the smaller of two cores may have of its own and still be one comp
 REFINE_ROUNDS = 2    # times the cores are worked out again from the boards they gathered
 MIN_COMP_BOARDS = 20
+BOARDS_PER_COMP_BOARD = 20000  # with very many boards, a comp needs more of them than that
 MIN_ENTRY_BOARDS = 10
 MIN_SET_BOARDS = 5  # three-item sets; the site marks any under its FEW (20) as small samples
 EARLY_MATCHES = 500  # below this, results are labelled early data
@@ -115,7 +116,13 @@ def assign(boards, cores):
     return groups
 
 
-def merge_versions(cores, groups):
+def smallest_comp(boards):
+    """The fewest boards worth calling a comp. It grows with the data: at a fixed 20, millions of
+    boards would list thousands of one-off lineups and make the site's files huge."""
+    return max(MIN_COMP_BOARDS, len(boards) // BOARDS_PER_COMP_BOARD)
+
+
+def merge_versions(cores, groups, fewest=MIN_COMP_BOARDS):
     """Join the groups that are the same comp with a champion more or less.
 
     Listed apart, the version with the extra champion looks far stronger only because reaching
@@ -125,7 +132,7 @@ def merge_versions(cores, groups):
     ordered = sorted(zip(cores, groups), key=lambda pair: (-len(pair[1]), sorted(pair[0])))
     kept = []
     for core, group in ordered:
-        if len(group) < MIN_COMP_BOARDS:
+        if len(group) < fewest:
             continue
         home = next((merged for other, merged in kept
                      if len(core & other) >= min(len(core), len(other)) - VERSION_SPARE), None)
@@ -139,10 +146,11 @@ def merge_versions(cores, groups):
 def cluster(boards):
     """Group boards into comps: find the common lineups, then let each comp's core units gather
     its boards, merging versions of the same comp, a few times over."""
-    groups = sorted((g for g in leaders(boards) if len(g) >= MIN_COMP_BOARDS), key=len, reverse=True)
+    fewest = smallest_comp(boards)
+    groups = sorted((g for g in leaders(boards) if len(g) >= fewest), key=len, reverse=True)
     for _ in range(REFINE_ROUNDS + 1):
         cores = list(dict.fromkeys(core_units(g) for g in groups))
-        groups = merge_versions(cores, assign(boards, cores))
+        groups = merge_versions(cores, assign(boards, cores), fewest)
     parts = [part for g in groups for part in split_by_trait(g)]
     return fold_versions(fold_repeats(parts))
 
