@@ -785,10 +785,7 @@ body:has(.burst) :is(#nav, #site) { animation: rise .7s .12s backwards; }
 .items-top .item-line { font-size: 13px; }
 .items-top .item-line small { font-size: 11px; }
 
-/* Comps built around one augment: under the comp list, and a page for each. */
-.count-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.augment-comps { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; scroll-margin-top: 16px; }
-.augment-comps > p { margin: 0; }
+/* Comps built around one augment. */
 .comp.augment-comp { grid-template-columns: 88px 1fr; }
 .art .tile.medium { --size: 46px; position: relative; box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
 .needs-augment { display: flex; gap: 14px; align-items: center; }

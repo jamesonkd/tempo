@@ -1,6 +1,6 @@
 // Routing between pages, and the patch and rank filters they share. The filters sit at the foot
 // of the page; a notice at the top appears only while an older patch is showing.
-import { augmentPage, augmentSection } from "./augcomps.js";
+import { augmentPage, augmentRows } from "./augcomps.js";
 import { buildsPage } from "./builds.js";
 import { clearCache, load, previousPatch, when } from "./data.js";
 import { compList, guidePage, skeleton, tierPage } from "./views.js";
@@ -146,7 +146,7 @@ async function render() {
         : page === "augment" ? augmentPage({ ...context, id: argument })
         // The guides are for the newest patch only.
         : compList({ ...context, base: "#/comp/",
-          after: stats.patch === patches[0] ? augmentSection(context) : null })));
+          augmentRows: stats.patch === patches[0] ? augmentRows(context) : [] })));
     countUp(view);
   } catch (error) {
     console.error(error);

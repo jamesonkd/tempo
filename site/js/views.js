@@ -253,8 +253,11 @@ function compRow({ comp, letter, label, needs = [], uses = [], stats, before, ga
 
 const PAGE = 15;
 
-// `after` is a section to put below the list, with a button at the top that leads to it.
-export function compList({ stats, before, game, base, after = null }) {
+const AUGMENT_STYLE = "Augment comp";
+
+// `augmentRows` are comps to play only when offered an augment, as {comp, name, row()}. They have no
+// results to sort by, so they follow the ranked comps and come before those with few games.
+export function compList({ stats, before, game, base, augmentRows = [] }) {
   if (!stats.comps.length) return [note("Not enough games yet to group comps.")];
   const labels = compLabels(stats.comps, game);
   // Tiers come from average placement, whatever the list is sorted by. Comps with only a few
@@ -273,12 +276,15 @@ export function compList({ stats, before, game, base, after = null }) {
       comp,
       letter: place < 0 ? "–" : tierLetter(place, pool.length),
       label: labels.get(comp.id),
-      few: place < 0,
       needs: sevenCosts(comp, game),
       level: game ? difficulty(comp, game).level : "",
       style: playstyle(comp, game) ?? "",
+      order: place < 0 ? 2 : 0,
     };
   });
+  graded.push(...augmentRows.map(({ comp, name, row }) => ({
+    comp, name, row, letter: "–", needs: [], level: "", style: AUGMENT_STYLE, order: 1,
+  })));
   // Some champions have more than one id (a form or variant); they count as the same one.
   const sameChamp = (a, b) => a === b || nameIn(game?.champions, a) === nameIn(game?.champions, b);
   // Comps that are built around a chosen champion come first.
@@ -292,14 +298,14 @@ export function compList({ stats, before, game, base, after = null }) {
   const draw = (keepPage = false) => {
     if (!keepPage) listState.page = 0;
     const term = plain(listState.search);
-    const matches = ({ comp, label, level, style, needs }) =>
+    const matches = ({ comp, name, label, level, style, needs }) =>
       (!listState.difficulty || level === listState.difficulty) &&
       (!listState.style || style === listState.style) &&
       (!listState.unlock || (listState.unlock === "needs") === Boolean(needs.length)) &&
-      (!listState.solidOnly || comp.boards >= fewLimit) &&
+      (!listState.solidOnly || name || comp.boards >= fewLimit) &&
       listState.champs.every((id) => comp.units.some((u) => sameChamp(u.id, id))) &&
       (!term || [
-        compTitle(comp, game), label ?? "",
+        name ?? compTitle(comp, game), label ?? "",
         ...comp.units.flatMap((u) => [nameIn(game?.champions, u.id),
           ...(game?.champions?.[u.id]?.traits ?? [])]),
       ].some((text) => plain(text).includes(term)));
@@ -308,9 +314,9 @@ export function compList({ stats, before, game, base, after = null }) {
     const rows = graded.filter(matches)
       .map((row) => ({ ...row, uses: usedBy(row.comp).filter((e) => held.includes(e.id)) }))
       .filter((row) => !held.length || row.uses.length)
-      .sort((a, b) => a.few - b.few || b.uses.length - a.uses.length || carried(b.comp) - carried(a.comp) ||
+      .sort((a, b) => a.order - b.order || b.uses.length - a.uses.length || carried(b.comp) - carried(a.comp) ||
         (listState.sort === "pick" ? 0 : Boolean(a.needs.length) - Boolean(b.needs.length)) ||
-        SORTS[listState.sort][1](a.comp, b.comp));
+        (a.name ? 0 : SORTS[listState.sort][1](a.comp, b.comp)));
     count.textContent = `${rows.length} of ${graded.length} comps · tiers allow for comps with few games`;
     drawChips();
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
@@ -318,7 +324,7 @@ export function compList({ stats, before, game, base, after = null }) {
     const shown = rows.slice(listState.page * PAGE, (listState.page + 1) * PAGE);
     drawPager(pages, rows.length);
     list.replaceChildren(...(rows.length
-      ? shown.map((row) => compRow({ ...row, stats, before, game, base }))
+      ? shown.map((row) => (row.row ? row.row() : compRow({ ...row, stats, before, game, base })))
       : [el("li", { className: "card muted", textContent: held.length
           ? "No comp here uses those emblems with your other filters. Remove one to see more."
           : listState.champs.length > 1
@@ -350,7 +356,7 @@ export function compList({ stats, before, game, base, after = null }) {
       el("small", { className: "muted", textContent: `${at * PAGE + 1}–${Math.min(total, (at + 1) * PAGE)} of ${total}` }));
   };
   // Champions that show up in these comps, to pick from while typing.
-  const inComps = new Set(stats.comps.flatMap((c) => c.units.map((u) => u.id)));
+  const inComps = new Set(graded.flatMap(({ comp }) => comp.units.map((u) => u.id)));
   // Everything that is narrowing the list shows as a tag that takes itself off again.
   const chips = el("div", { className: "chips" });
   const toggle = el("button", { type: "button", className: "filter-toggle" });
@@ -458,7 +464,7 @@ export function compList({ stats, before, game, base, after = null }) {
       field("7-cost champions", picker("unlock", "7-cost champions",
         [["", "Any"], ["none", "No 7-cost"], ["needs", "Needs 7-cost"]])),
       field("Comp type", picker("style", "Comp type", [["", "Any comp type"],
-        ...STYLES.filter((s) => graded.some((g) => g.style === s)).map((s) => [s, s])])),
+        ...[...STYLES, AUGMENT_STYLE].filter((s) => graded.some((g) => g.style === s)).map((s) => [s, s])])),
       regions.length > 1 ? field("Region", regionSelect) : null),
     el("label", { className: "check" }, solidOnly, "Hide comps with few games"),
     emblems.length ? el("div", { className: "held" }, el("h3", { textContent: "Emblems I have" }),
@@ -479,13 +485,10 @@ export function compList({ stats, before, game, base, after = null }) {
     el("div", { className: "list-head" }, el("h1", { textContent: "Best comps" }), bar),
     panel,
     chips,
-    after ? el("div", { className: "count-line" }, count,
-      el("button", { type: "button", className: "quiet", textContent: "Augment comps ↓",
-        onclick: () => after.scrollIntoView({ block: "start", behavior: "smooth" }) })) : count,
+    count,
     list,
     pager,
-    after,
-  ].filter(Boolean);
+  ];
 }
 
 const TIER_TABS = [["units", "Units", "champions"], ["items", "Items", "items"], ["traits", "Traits", "traits"]];
