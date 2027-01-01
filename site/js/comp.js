@@ -1,7 +1,7 @@
 // One comp: its board, how to play it, items, and the guide we write ourselves.
 import { augmentsFor, wantedEmblem } from "./augments.js";
 import {
-  STYLES, compLabels, costOf, itemsFor, matchingComp, nameIn, percent, playstyle, rerollTargets,
+  STYLES, compLabels, costOf, fewBoards, itemsFor, matchingComp, nameIn, percent, playstyle, rerollTargets,
 } from "./data.js";
 import { listGuides, myId, saveGuide } from "./guides.js";
 import { TIERS } from "./tiers.js";
@@ -77,6 +77,24 @@ export function publishedAugments(comp, game, boards = published) {
   const found = closest(comp, game, guides.filter((b) => b.carry === comp.carry), units)
     ?? closest(comp, game, guides.filter((b) => !b.main), units, SAME_LINEUP);
   return found?.augments ?? [];
+}
+
+// TFT Academy's comps built around one augment that aren't in the list already. Matches don't say
+// which augments were taken, so our own numbers can never show these comps.
+export function augmentComps(stats, game, boards = published) {
+  const solid = stats.comps.filter((c) => c.boards >= fewBoards(stats));
+  return (boards?.academy ?? [])
+    .filter((b) => b.main && b.held && b.carry in (game?.champions ?? {}) && game.augments?.[b.main])
+    .filter((b) => !solid.some((c) => c.carry === b.carry && closest(c, game, [b], (x) => Object.keys(x.units))))
+    .map((b) => ({
+      guide: b, id: b.slug, carry: b.carry, augment: b.main, augments: b.augments,
+      units: Object.keys(b.units).filter(isChampion(game)).map((id) => ({
+        id, held: b.held[id] ?? [], topItems: [],
+        highBoards: 100, threeStar: b.three.includes(id) ? 100 : 0,  // as if every board did this
+      })),
+    }))
+    .sort((a, b) => b.augment.includes("HeroAugment") - a.augment.includes("HeroAugment") ||
+      nameIn(game.champions, a.carry).localeCompare(nameIn(game.champions, b.carry)));
 }
 
 // The other sites' board for this comp, as unit ID to the hexes to try, best first. TFT Academy's,
@@ -306,7 +324,7 @@ function rosterUnit(unit, stats, game, comp) {
 }
 
 // Augments someone typed into the guide come first; the suggestions always follow.
-export function augmentPanel(comp, game, style, written) {
+export function augmentPanel(comp, game, style, written, guided = publishedAugments(comp, game)) {
   const body = el("div", { className: "tiers" });
   // Grey tiles hold the place until the pictures have been read.
   if (game?.augments) {
@@ -316,7 +334,7 @@ export function augmentPanel(comp, game, style, written) {
   const status = el("p", { className: "muted small",
     textContent: game?.augments ? "" : "Suggestions appear after the next collector run." });
   if (game?.augments) {
-    augmentsFor(comp, game, style, publishedAugments(comp, game)).then(({ picks, picked }) => {
+    augmentsFor(comp, game, style, guided).then(({ picks, picked }) => {
       const filled = TIERS.filter((tier) => picks[tier].length);
       body.replaceChildren(...filled.map((tier) => el("div", {},
         el("h4", { className: `augment-tier ${tier}`,

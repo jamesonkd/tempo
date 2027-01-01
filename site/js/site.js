@@ -1,5 +1,6 @@
 // Routing between pages, and the patch and rank filters they share. The filters sit at the foot
 // of the page; a notice at the top appears only while an older patch is showing.
+import { augmentPage, augmentSection } from "./augcomps.js";
 import { buildsPage } from "./builds.js";
 import { clearCache, load, previousPatch, when } from "./data.js";
 import { compList, guidePage, skeleton, tierPage } from "./views.js";
@@ -81,7 +82,7 @@ async function render() {
     }
     for (const link of document.querySelectorAll("#nav a:not(.brand)")) {
       const target = link.getAttribute("href").slice(2);
-      link.classList.toggle("active", target === (page === "comp" || page === "play" ? "" : page));
+      link.classList.toggle("active", target === (["comp", "play", "augment"].includes(page) ? "" : page));
     }
 
     // The set guide needs only game data, so it has nothing to filter.
@@ -106,7 +107,7 @@ async function render() {
       .sort((a, b) => (b === "global") - (a === "global") || (b === index.home) - (a === index.home));
     fill($("region"), regions, regionLabel);
     // The comp list has its own region picker, under Filters.
-    const onList = !["comp", "play", "me", "tiers", "builds"].includes(page);
+    const onList = !["comp", "play", "augment", "me", "tiers", "builds"].includes(page);
     $("region").closest("label").hidden = onList || regions.length < 2;
     $("older").querySelector("summary").textContent = onList ? "Patch and rank" : "Patch, region and rank";
     const region = $("region").value;
@@ -142,7 +143,10 @@ async function render() {
         : page === "me" ? mine
         : page === "tiers" ? tierPage({ ...context, tab: argument })
         : page === "builds" ? buildsPage({ ...context, id: argument, extra, origin })
-        : compList({ ...context, base: "#/comp/" })));
+        : page === "augment" ? augmentPage({ ...context, id: argument })
+        // The guides are for the newest patch only.
+        : compList({ ...context, base: "#/comp/",
+          after: stats.patch === patches[0] ? augmentSection(context) : null })));
     countUp(view);
   } catch (error) {
     console.error(error);

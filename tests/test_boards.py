@@ -38,6 +38,16 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual((plain["augments"], plain["main"]), ([], None))
         self.assertEqual((hero["augments"], hero["main"]), (["DA_Hero", "DA_X"], "DA_Hero"))
 
+    def test_only_comps_built_around_an_augment_keep_items_and_stars(self):
+        units = [{"apiName": "DA_Olaf19", "boardIndex": 27, "items": ["DA_LastWhisper"], "stars": 3},
+                 {"apiName": "DA_Zac19", "boardIndex": 1, "items": [], "stars": 2}]
+        plain, hero = map(boards.saved_board, boards.parse(page([
+            guide("a"), guide("b", finalComp=units, mainAugment={"apiName": "DA_Hero"})])))
+        self.assertNotIn("held", plain)
+        self.assertEqual(hero["slug"], "b")
+        self.assertEqual(hero["held"], {"DA_Olaf19": ["DA_LastWhisper"]})
+        self.assertEqual(hero["three"], ["DA_Olaf19"])
+
     def test_skips_private_and_retired_comps(self):
         found = boards.parse(page([guide("a"), guide("b", isPublic=False),
                                    guide("c", displayIndex=1001)]))
