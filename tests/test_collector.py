@@ -719,6 +719,18 @@ class PlayerPoolTests(unittest.TestCase):
         with mock.patch.object(collect, "log"), self.assertRaises(RiotError):
             collect.crawl_regions([Down([]), Down([])], {}, 1, [])
 
+    def test_each_region_reports_its_numbers(self):
+        players = {}
+        with mock.patch.object(collect, "log") as log:
+            self.crawl(self.Riot(["NA1_1"], others=["opp-1"]), players)
+        line = log.call_args.args[0]
+        self.assertIn("americas: 1 new ranked matches.", line)
+        self.assertIn(f"{len(players)} players known", line)
+        self.assertIn("ran out of players", line)
+        with mock.patch.object(collect, "log") as log:
+            self.crawl(self.Riot(["NA1_1"]), {}, deadline=0)
+        self.assertIn(" 0 tried, ran out of time", log.call_args.args[0])
+
     def test_opponents_join_the_pool_with_the_rank_of_the_game(self):
         players = {}
         self.crawl(self.Riot(["NA1_1"], others=["opp-1", "opp-2"]), players)

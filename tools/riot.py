@@ -43,6 +43,7 @@ class Riot:
         self.limiter = limiter or RateLimiter()
         self.sleep = sleep
         self.ladder_notes = []
+        self.requests = collections.Counter()  # by kind, for the log
 
     def _call(self, host, path):
         for attempt in range(3):
@@ -78,12 +79,14 @@ class Riot:
         return players
 
     def match_ids(self, puuid, start_time, count=20):
+        self.requests["game lists"] += 1
         return self._call(
             self.region,
             f"/tft/match/v1/matches/by-puuid/{puuid}/ids?startTime={int(start_time)}&count={count}",
         )
 
     def match(self, match_id):
+        self.requests["games"] += 1
         return self._call(self.region, f"/tft/match/v1/matches/{match_id}")
 
     def puuid(self, riot_id):
@@ -98,5 +101,6 @@ class Riot:
 
     def ranked_entry(self, puuid):
         """The account's ranked TFT entry, or None if unranked."""
+        self.requests["ranks"] += 1
         entries = self._call(self.platform, f"/tft/league/v1/by-puuid/{puuid}")
         return next((e for e in entries if e.get("queueType") == "RANKED_TFT"), None)

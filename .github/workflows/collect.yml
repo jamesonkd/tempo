@@ -122,4 +122,5 @@ jobs:
         if: ${{ !cancelled() && !inputs.trial && vars.COLLECT_ENABLED == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref main -f minutes=40 -f wait=60
+          WAIT: ${{ job.status == 'success' && '5' || '60' }}  # give a problem an hour to pass
+        run: gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref main -f minutes=40 -f wait="$WAIT"
