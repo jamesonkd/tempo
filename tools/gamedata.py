@@ -6,6 +6,7 @@ so Riot's Data Dragon fills in names and pictures until it catches up.
 import json
 import re
 import urllib.request
+from urllib.parse import quote
 
 SOURCE = "https://raw.communitydragon.org/latest/cdragon/tft/en_us.json"
 ASSETS = "https://raw.communitydragon.org/latest/game/"
@@ -134,7 +135,7 @@ def augments(version, files, set_number):
         key: {
             "name": a.get("name"),
             "desc": a.get("description"),
-            "icon": f"{DRAGON}/cdn/{version}/img/tft-augment/{a['image']['full']}"
+            "icon": f"{DRAGON}/cdn/{version}/img/tft-augment/{quote(a['image']['full'])}"
                     if a.get("image", {}).get("full") else None,
         }
         for key, a in files.get("augments", {}).items()
