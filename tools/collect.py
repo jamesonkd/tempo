@@ -131,6 +131,15 @@ def forget_old_players(players, region, stamp):
     return len(old)
 
 
+def region_report(region, players, due, tried, ranked, out_of_time, requests):
+    """One line on how a region's crawl went. Counts only: the logs are public."""
+    high = sum(1 for v in players.values() if v.get("t") in store.HIGH_TIERS)
+    used = ", ".join(f"{count} {kind}" for kind, count in sorted(requests.items())) or "none"
+    return (f"{region}: {ranked} new ranked matches. {len(players)} players known, {high} of them Diamond+; "
+            f"{due} due, {tried} tried, {'ran out of time' if out_of_time else 'ran out of players'}. "
+            f"Requests: {used}.")
+
+
 def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=random.shuffle,
           rejected=None, players=None):
     """Add unseen matches to records until the time budget runs out.
@@ -150,10 +159,13 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
         notes = "; ".join(getattr(riot, "ladder_notes", []))
         raise RiotError(f"the ladders returned no players ({notes})")
     region = getattr(riot, "region", None)
+    due, tried, ranked, out_of_time = len(order), 0, 0, False
     added = failures = unreadable = 0
     for puuid, tier, known in order:
         if clock() >= deadline:
+            out_of_time = True
             break
+        tried += 1
         if known is not None and puuid not in players:
             continue  # forgotten since the list was made
         try:
@@ -172,7 +184,7 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
             finished = True
             for match_id in riot.match_ids(puuid, since):
                 if clock() >= deadline:
-                    finished = False
+                    finished, out_of_time = False, True
                     break
                 if match_id not in records:
                     match = riot.match(match_id)
@@ -184,6 +196,7 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
                     if rejected is not None and "boards" not in records[match_id]:
                         rejected.append(store.describe(match["info"]))
                     added += 1
+                    ranked += "boards" in records[match_id]
                     if players is not None:
                         for other in match.get("metadata", {}).get("participants", []):
                             players.setdefault(other, {"t": tier, "r": region, "q": 0, "f": stamp})
@@ -199,6 +212,8 @@ def crawl(riot, records, deadline, clock=time.monotonic, now=time.time, shuffle=
                 failures = unreadable = 0
             if stop_run(error) or failures >= 10:
                 raise
+    if players is not None:
+        log(region_report(region, players, due, tried, ranked, out_of_time, getattr(riot, "requests", {})))
     return added
 
 
